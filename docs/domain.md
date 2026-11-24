@@ -127,9 +127,11 @@ onglets (deux pour le staff, sans Certificats)
     a lu quelque chose) ;
   - les quiz tentés, « À retenter » d'abord (score neutre) puis « Réussis »
     (score en vert), sous les cours ;
-  - un résumé de la mémorisation du Coran (`quran-progress-card.tsx` : même
-    pourcentage que `/memorisation`, répartition maîtrisés / en cours / à
-    renforcer, dernière sourate travaillée), seul dans la colonne de droite.
+  - un résumé de la mémorisation du Coran (`quran-progress-card.tsx`), seul
+    dans la colonne de droite : le **juz en cours** en avant (celui du
+    dernier verset marqué, juz 30 sans suivi) avec ses deux hizb, puis le
+    pourcentage du Qur'an entier (le même que `/memorisation`) et la
+    répartition maîtrisés / en cours / à renforcer.
 - **Certificats** (étudiants seulement, avec leur nombre) : un tableau, un
   certificat par ligne (thématique, cours, date, numéro, « Copier le lien »
   et lien vers la page publique), puis « Prochains certificats » : les
@@ -549,8 +551,8 @@ avant ce changement par les élèves sont conservés comme point de départ.
   récitation ») : rien n'indique qui l'a écrite ni le rôle de l'auteur.
 - **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) affiche
   d'abord un mini tableau de bord (`memorization-dashboard.tsx` : répartition
-  par statut, sourates à renforcer, proches de la maîtrise, activité
-  récente), puis le panneau **Remarques de récitation**
+  par statut, grille **Juz et hizb**, sourates à renforcer, proches de la
+  maîtrise, activité récente), puis le panneau **Remarques de récitation**
   (`recitation-remarks-panel.tsx` : classées par sourate puis par verset,
   les réglées repliées en bas, chacune renvoie au verset dans le lecteur),
   puis `memorization-summary.tsx` qui liste les 114 sourates avec leur
@@ -558,6 +560,21 @@ avant ce changement par les élèves sont conservés comme point de départ.
   mémorisés/pourcentage. `memorization-progress-bar.tsx` affiche une frise
   verset-par-verset (une cellule = un verset) réutilisée dans le lecteur et
   sur cette page.
+
+### Calcul de la progression
+
+Le pourcentage par sourate compte les **versets** maîtrisés. Partout
+ailleurs (Qur'an entier, juz, hizb, carte de `/compte`, menu du compte,
+suivi de classe), la progression est **au prorata des mots** : chaque verset
+suivi pèse son nombre exact de mots (`lib/quran/sections.ts`,
+`computeQuranProgress`). Un juz ou un hizb est **terminé** quand tous ses
+versets sont maîtrisés.
+
+Le nombre de mots de chaque verset et le premier verset des 60 hizb sont
+dans `lib/quran/quran-structure.ts`, généré une fois depuis l'API Quran
+Foundation par `scripts/fetch-quran-structure.ts` (le juz n regroupe les
+hizb 2n − 1 et 2n). La grille Juz et hizb va du juz 30 (Amma) au juz 1 ;
+chaque carte renvoie au début du juz dans le lecteur.
 
 ### Pas de révision planifiée
 
@@ -640,7 +657,7 @@ elle qui détermine ce qu'un étudiant voit, voir
     en rouge pour les quiz pas réussis dont l'étudiant a épuisé les
     tentatives ;
   - **Coran** : pourcentage mémorisé, même calcul que `/memorisation` (au
-    prorata des mots), et versets à renforcer ; c'est la mémorisation
+    prorata des mots de chaque verset), et versets à renforcer ; c'est la mémorisation
     globale de l'étudiant, pas propre à la classe ;
   - **Dernière activité** : la plus récente entre une leçon lue, un quiz
     passé et un verset marqué, toutes classes confondues ; signalée au-delà

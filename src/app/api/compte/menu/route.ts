@@ -10,11 +10,7 @@ import {
   pickResume,
   todoHref,
 } from "@/lib/db/queries/roadmap";
-import {
-  computeChapterMemorizationSummaries,
-  computeWordProgressBreakdown,
-} from "@/lib/quran/memorization";
-import { getChapters } from "@/lib/quran/queries";
+import { computeQuranProgress, sectionPercent } from "@/lib/quran/sections";
 
 export type AccountMenuData = {
   classes: { id: string; name: string; former: boolean }[];
@@ -25,7 +21,7 @@ export type AccountMenuData = {
     title: string;
     thematiqueTitle: string;
   } | null;
-  // Même calcul que /memorisation (au prorata des mots) ; null si aucun
+  // Même calcul que /memorisation (au prorata des mots de chaque verset) ; null si aucun
   // verset n'est encore suivi.
   memorizedPercent: number | null;
 };
@@ -38,25 +34,20 @@ export async function GET() {
   if (!profile) return NextResponse.json(null, { status: 401 });
 
   const access = await getContentAccess();
-  const [classes, roadmap, lastCoursId, statusMap, chapters] =
+  const [classes, roadmap, lastCoursId, statusMap] =
     await Promise.all([
       access.all ? [] : getStudentClasses(profile.id),
       access.all ? null : getStudentRoadmap(profile.id, access),
       getLastReadCoursId(profile.id),
       getMemorizationStatus(profile.id),
-      getChapters(),
     ]);
 
   const resume = roadmap ? pickResume(roadmap.todo, lastCoursId) : null;
 
-  let memorizedPercent: number | null = null;
-  if (Object.keys(statusMap).length > 0) {
-    const breakdown = computeWordProgressBreakdown(
-      computeChapterMemorizationSummaries(chapters, statusMap)
-    );
-    memorizedPercent =
-      breakdown.total > 0 ? (breakdown.maitrise / breakdown.total) * 100 : 0;
-  }
+  const memorizedPercent =
+    Object.keys(statusMap).length > 0
+      ? sectionPercent(computeQuranProgress(statusMap).global)
+      : null;
 
   const data: AccountMenuData = {
     classes: classes.map((c) => ({

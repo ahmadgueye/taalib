@@ -7,20 +7,7 @@ import {
   isInactive,
   type ClassProgressInput,
 } from "@/lib/class-progress";
-import type { QuranChapter } from "@/lib/quran/types";
-
 const day = (n: number) => new Date(Date.UTC(2026, 0, n));
-
-const chapter = (id: number, versesCount: number): QuranChapter => ({
-  id,
-  nameSimple: `Sourate ${id}`,
-  nameArabic: "",
-  nameTranslated: "",
-  versesCount,
-  firstPage: 1,
-  lastPage: 1,
-  hasBismillah: true,
-});
 
 function input(overrides: Partial<ClassProgressInput> = {}): ClassProgressInput {
   return {
@@ -30,7 +17,6 @@ function input(overrides: Partial<ClassProgressInput> = {}): ClassProgressInput 
     completions: [],
     attempts: [],
     memorization: [],
-    chapters: [chapter(1, 7), chapter(112, 4)],
     ...overrides,
   };
 }
@@ -130,15 +116,16 @@ describe("buildClassProgress", () => {
           { userId: "u1", email: "a@x.test", fullName: "A", leftAt: null },
           { userId: "u2", email: "b@x.test", fullName: "B", leftAt: null },
         ],
-        chapters: [chapter(1, 7)],
         memorization: [
-          { userId: "u1", chapterId: 1, status: "maitrise", count: 5, lastUpdatedAt: day(2) },
-          { userId: "u1", chapterId: 1, status: "a_renforcer", count: 2, lastUpdatedAt: day(3) },
+          // Al-Fatiha : 29 mots, dont 4 + 4 pour les versets 1 et 2.
+          { userId: "u1", verseKey: "1:1", status: "maitrise", updatedAt: day(2) },
+          { userId: "u1", verseKey: "1:2", status: "maitrise", updatedAt: day(2) },
+          { userId: "u1", verseKey: "1:7", status: "a_renforcer", updatedAt: day(3) },
         ],
       })
     );
-    expect(full.quran.percent).toBeCloseTo((5 / 7) * 100);
-    expect(full.quran.aRenforcer).toBe(2);
+    expect(full.quran.percent).toBeCloseTo((8 / 77429) * 100);
+    expect(full.quran.aRenforcer).toBe(1);
     expect(none.quran).toEqual({ percent: 0, aRenforcer: 0 });
   });
 
@@ -150,7 +137,7 @@ describe("buildClassProgress", () => {
           { userId: "u1", quizId: "q", score: 1, totalQuestions: 1, completedAt: day(8) },
         ],
         memorization: [
-          { userId: "u1", chapterId: 1, status: "en_cours", count: 1, lastUpdatedAt: day(5) },
+          { userId: "u1", verseKey: "1:1", status: "en_cours", updatedAt: day(5) },
         ],
       })
     );

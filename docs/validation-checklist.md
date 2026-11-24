@@ -111,7 +111,8 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] Progression d'un cours / d'une thématique (anneau, compteur) mise à jour
 - [ ] `/compte` : progression globale cohérente ; onglets « Progression » et
       « Paramètres » (l'URL suit, `?onglet=parametres` rouvre le bon onglet) ;
-      carte Coran au même pourcentage que `/memorisation` ; nom modifiable,
+      carte Coran : juz en cours (juz 30 sans suivi) avec ses deux hizb, et
+      « Qur'an entier » au même pourcentage que `/memorisation` ; nom modifiable,
       puis retour sur
       « Paramètres »
 - [ ] Quiz : répondre faux → score et corrections (bonnes réponses révélées
@@ -151,6 +152,10 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] Marquer un verset « à renforcer » → sa sourate apparaît dans la liste
       « À renforcer » de `/memorisation` ; plus de cloche dans le header ni de
       page `/memorisation/revision` (404)
+- [ ] `/memorisation` : grille Juz et hizb du juz 30 au juz 1 ; marquer
+      tout un juz « Maîtrisé » → coche et compteur « juz terminés » ; une
+      carte renvoie au début du juz dans le lecteur ; même grille sur la
+      fiche élève du dashboard
 - [ ] Rafraîchir la page : tout est conservé
 
 ## 4. Contributeur / administrateur

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, max } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import {
   buildClassProgress,
@@ -22,7 +22,6 @@ import {
   ressources,
   thematiques,
 } from "@/lib/db/schema";
-import { getChapters } from "@/lib/quran/queries";
 
 // Suivi des étudiants (actifs et anciens) d'une classe, pour la page de la
 // classe dans le dashboard. Réservé à l'admin : l'appelant vérifie le rôle.
@@ -88,7 +87,6 @@ async function loadClassProgressInput(
     completions,
     attempts,
     memorization,
-    chapters,
     extraAttempts,
   ] =
     await Promise.all([
@@ -155,19 +153,12 @@ async function loadClassProgressInput(
       db
         .select({
           userId: quranMemorization.userId,
-          chapterId: quranMemorization.chapterId,
+          verseKey: quranMemorization.verseKey,
           status: quranMemorization.status,
-          count: count(),
-          lastUpdatedAt: max(quranMemorization.updatedAt),
+          updatedAt: quranMemorization.updatedAt,
         })
         .from(quranMemorization)
-        .where(inArray(quranMemorization.userId, userIds))
-        .groupBy(
-          quranMemorization.userId,
-          quranMemorization.chapterId,
-          quranMemorization.status
-        ),
-      getChapters(),
+        .where(inArray(quranMemorization.userId, userIds)),
       db
         .select({
           userId: quizExtraAttempts.userId,
@@ -185,11 +176,7 @@ async function loadClassProgressInput(
     completions,
     attempts,
     extraAttempts,
-    memorization: memorization.map((m) => ({
-      ...m,
-      lastUpdatedAt: new Date(m.lastUpdatedAt ?? 0),
-    })),
-    chapters,
+    memorization,
   };
 }
 

@@ -33,7 +33,7 @@ import { getStudentClasses } from "@/lib/db/queries/classes";
 import { getLastReadCoursId, getSuiviCours } from "@/lib/db/queries/progress";
 import {
   getMemorizationStatus,
-  getRecentChapterActivity,
+  getLastMarkedVerse,
 } from "@/lib/db/queries/quran-memorization";
 import { getQuizAttemptsSummary } from "@/lib/db/queries/quiz-tentatives";
 import {
@@ -349,7 +349,7 @@ export default async function ComptePage({ searchParams }: Props) {
     quizAttempts,
     chapters,
     statusMap,
-    chapterActivity,
+    lastMarkedVerse,
   ] = await Promise.all([
     getCoursSuivis(profile.id, access),
     getStudentClasses(profile.id),
@@ -357,7 +357,7 @@ export default async function ComptePage({ searchParams }: Props) {
     getQuizAttemptsSummary(profile.id),
     getChapters(),
     getMemorizationStatus(profile.id),
-    getRecentChapterActivity(profile.id),
+    getLastMarkedVerse(profile.id),
   ]);
 
   // Le staff n'a pas de feuille de route, donc pas de certificat.
@@ -389,10 +389,6 @@ export default async function ComptePage({ searchParams }: Props) {
   const quizRetry = quizzes.filter((q) => !q.passed);
   const quizPassed = quizzes.filter((q) => q.passed);
 
-  const lastChapterId =
-    Object.entries(chapterActivity)
-      .sort(([, a], [, b]) => b.localeCompare(a))
-      .map(([id]) => Number(id))[0] ?? null;
   const versesMastered = Object.values(statusMap).filter(
     (s) => s === "maitrise",
   ).length;
@@ -609,7 +605,7 @@ export default async function ComptePage({ searchParams }: Props) {
             <QuranProgressCard
               chapters={chapters}
               statusMap={statusMap}
-              lastChapterId={lastChapterId}
+              lastVerse={lastMarkedVerse}
             />
           </section>
         </div>

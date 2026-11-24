@@ -1,5 +1,4 @@
 import type { MemorizationStatus } from "@/lib/db/schema";
-import { CHAPTER_WORD_COUNTS } from "@/lib/quran/chapter-word-counts";
 import type { QuranChapter } from "@/lib/quran/types";
 
 export const MEMORIZATION_STYLES: Record<
@@ -99,47 +98,6 @@ export function chapterMemorizationStatus(
   if (summary.aRenforcer > 0) return "a_renforcer";
   if (summary.tracked > 0) return "en_cours";
   return null;
-}
-
-export type WordProgressBreakdown = {
-  maitrise: number;
-  enCours: number;
-  aRenforcer: number;
-  nonCommence: number;
-  total: number;
-};
-
-// Only per-verse status is tracked, not per-verse word counts, so each
-// sourate's words are treated as evenly spread across its verses — a rough
-// approximation, but one that corrects the much bigger skew between short
-// and long sourates (raw verse counts would weigh them equally).
-export function computeWordProgressBreakdown(
-  summaries: ChapterMemorizationSummary[]
-): WordProgressBreakdown {
-  const totals = {
-    maitrise: 0,
-    enCours: 0,
-    aRenforcer: 0,
-    nonCommence: 0,
-    total: 0,
-  };
-
-  for (const summary of summaries) {
-    const chapterWords = CHAPTER_WORD_COUNTS[summary.chapter.id] ?? 0;
-    const perVerse = chapterWords / summary.chapter.versesCount;
-    const maitriseWords = summary.maitrise * perVerse;
-    const enCoursWords = summary.enCours * perVerse;
-    const aRenforcerWords = summary.aRenforcer * perVerse;
-
-    totals.maitrise += maitriseWords;
-    totals.enCours += enCoursWords;
-    totals.aRenforcer += aRenforcerWords;
-    totals.nonCommence +=
-      chapterWords - maitriseWords - enCoursWords - aRenforcerWords;
-    totals.total += chapterWords;
-  }
-
-  return totals;
 }
 
 export type ChapterListEntry = ChapterMemorizationSummary & {

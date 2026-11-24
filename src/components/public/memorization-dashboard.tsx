@@ -3,14 +3,17 @@ import Link from "next/link";
 import type { MemorizationStatus } from "@/lib/db/schema";
 import {
   computeChapterMemorizationSummaries,
-  computeWordProgressBreakdown,
   findApproachingMastery,
   findNeedingReinforcement,
   findRecentActivity,
   MEMORIZATION_STYLES,
   type ChapterListEntry,
-  type WordProgressBreakdown,
 } from "@/lib/quran/memorization";
+import {
+  computeQuranProgress,
+  type WordProgressBreakdown,
+} from "@/lib/quran/sections";
+import { JuzProgressGrid } from "@/components/public/juz-progress-grid";
 import type { QuranChapter } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 
@@ -180,7 +183,8 @@ export function MemorizationDashboard({
   recentActivity: Record<number, string>;
 }) {
   const summaries = computeChapterMemorizationSummaries(chapters, statusMap);
-  const breakdown = computeWordProgressBreakdown(summaries);
+  const progress = computeQuranProgress(statusMap);
+  const breakdown = progress.global;
   const masteredChapters = summaries.filter(
     (s) => s.maitrise === s.chapter.versesCount,
   ).length;
@@ -230,7 +234,7 @@ export function MemorizationDashboard({
               {masteredChapters}/{chapters.length} sourates maîtrisées
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Pondérée par le nombre de mots de chaque sourate.
+              Au prorata du nombre de mots de chaque verset.
             </p>
           </div>
         </div>
@@ -240,6 +244,8 @@ export function MemorizationDashboard({
           <DonutLegend breakdown={breakdown} />
         </div>
       </div>
+
+      <JuzProgressGrid progress={progress} chapters={chapters} />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <ChapterListCard
