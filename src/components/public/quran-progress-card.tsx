@@ -71,7 +71,7 @@ export function QuranProgressCard({
               ? lastChapter
                 ? `Dernière sourate : ${lastChapter.nameSimple}`
                 : "du Qur'an, au prorata des mots"
-              : "Marque les versets que tu apprends depuis le lecteur du Qur'an."}
+              : "Ta progression apparaîtra ici après ta première récitation."}
           </p>
         </div>
       </div>

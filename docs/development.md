@@ -82,7 +82,7 @@ simulés.
 | `lib/actions/authorization.test.ts` | **Chaque** Server Action du dashboard refuse un utilisateur non autorisé avant de toucher la base |
 | `lib/actions/users.test.ts` | Rôle invalide refusé, impossible de retirer le dernier admin |
 | `lib/actions/progress.test.ts` | Seule une ressource publiée est complétable, pour l'utilisateur connecté |
-| `lib/actions/memorization.test.ts` | Bornes des sourates/versets, plage `1..N`, retour en arrière |
+| `lib/actions/recitation.test.ts` | Suivi tenu par l'admin : refus d'un non-admin, plages invalides ou hors sourate, upsert d'une plage en une requête, effacement, remarque vide ou versets incohérents refusés, remarque sur un mot qui passe le verset « à renforcer », remarque réglée puis rouverte |
 | `lib/quran/verse-page.test.ts` | Table des débuts de page complète (604, dans l'ordre de lecture), page d'un verset aux limites de page, Ash-Sharh qui déborde sur la page suivante |
 | `lib/quran/chapter-search.test.ts` | Recherche de sourate du lecteur : numéro en préfixe, nom sans casse/accents/tirets, arabe avec ou sans tashkeel |
 | `lib/actions/quiz-questions.schema.test.ts` | Validation du formulaire de questions |

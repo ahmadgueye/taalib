@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -352,6 +353,50 @@ export const quranMemorization = pgTable(
   ]
 );
 
+// Remarque laissée par l'administrateur après une récitation, que l'élève lit
+// dans son lecteur et sur /memorisation (il ne peut pas y répondre). Elle
+// vise la sourate entière (versets null), une plage de versets, ou un mot
+// précis d'un verset (wordPosition, même indexation que les mots du lecteur,
+// marqueur de fin de verset exclu).
+export const recitationRemarks = pgTable(
+  "recitation_remarks",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    // Jamais montré à l'élève : on ne lui expose pas qui a quel rôle.
+    authorId: uuid("author_id").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    chapterId: integer("chapter_id").notNull(),
+    verseStart: integer("verse_start"),
+    verseEnd: integer("verse_end"),
+    wordPosition: integer("word_position"),
+    body: text("body").notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("recitation_remarks_user_chapter_idx").on(
+      table.userId,
+      table.chapterId
+    ),
+    check(
+      "recitation_remarks_verse_range",
+      sql`(${table.verseStart} is null and ${table.verseEnd} is null and ${table.wordPosition} is null)
+        or (${table.verseStart} >= 1 and ${table.verseEnd} >= ${table.verseStart}
+          and (${table.wordPosition} is null
+            or (${table.wordPosition} >= 1 and ${table.verseEnd} = ${table.verseStart})))`
+    ),
+  ]
+);
+
 // Une classe du programme : un groupe d'étudiants. Le contenu reste dans le
 // catalogue (cours/thématiques) ; la classe ne fait que regrouper des membres.
 export const classes = pgTable("classes", {
@@ -656,6 +701,16 @@ export const quranMemorizationRelations = relations(
   ({ one }) => ({
     user: one(profiles, {
       fields: [quranMemorization.userId],
+      references: [profiles.id],
+    }),
+  })
+);
+
+export const recitationRemarksRelations = relations(
+  recitationRemarks,
+  ({ one }) => ({
+    user: one(profiles, {
+      fields: [recitationRemarks.userId],
       references: [profiles.id],
     }),
   })

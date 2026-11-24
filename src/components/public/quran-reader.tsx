@@ -7,12 +7,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  useTransition,
 } from "react";
 import { Dialog as ZenDialog } from "@base-ui/react/dialog";
-import { Menu } from "@base-ui/react/menu";
+import { Popover } from "@base-ui/react/popover";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Maximize2,
@@ -20,7 +18,6 @@ import {
   Minus,
   Plus,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { MemorizationProgressBar } from "@/components/public/memorization-progress-bar";
 import { QuranNavigator } from "@/components/public/quran-navigator";
@@ -30,14 +27,14 @@ import {
   useQuranAudioPlayer,
 } from "@/components/public/quran-audio-player";
 import { TajweedLegend } from "@/components/public/tajweed-legend";
-import { setVerseMemorizationStatus } from "@/lib/actions/memorization";
 import type { MemorizationStatus } from "@/lib/db/schema";
+import { MEMORIZATION_STYLES } from "@/lib/quran/memorization";
 import {
-  MEMORIZATION_CYCLE,
-  MEMORIZATION_STYLES,
-  memorizationStatusLabel,
-  nextMemorizationStatus,
-} from "@/lib/quran/memorization";
+  indexOpenRemarksByVerse,
+  remarkVerseLabel,
+  remarksForWord,
+  type RecitationRemark,
+} from "@/lib/quran/recitation-remarks";
 import {
   isQcfPageFontReady,
   loadQcfPageFont,
@@ -215,10 +212,17 @@ async function fetchPage(
   return keepChapterVerses(page, chapterId);
 }
 
-// A zero-size virtual anchor at the click point, so the right-click status
-// menu opens exactly where the pointer landed instead of against a real DOM
+// A zero-size virtual anchor at the click point, so the remark popover
+// opens exactly where the pointer landed instead of against a real DOM
 // element (there's no single element that represents "this verse" to anchor
 // to across both the per-word mushaf view and the per-verse text view).
+function formatRemarkDate(iso: string) {
+  return new Date(iso).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
 function pointAnchor(x: number, y: number) {
   return {
     getBoundingClientRect: () =>
@@ -361,6 +365,64 @@ function useFitToWidth(
   return effectiveRem;
 }
 
+type WordTapHandler = (
+  event: React.MouseEvent,
+  verseKey: string,
+  // null : le verset entier (marqueur de fin, ou vue « Ayah par ayah »
+  // touchée hors d'un mot).
+  wordPosition: number | null,
+) => void;
+
+// Soulignement des mots visés par une remarque ouverte. Une bordure plutôt
+// que text-decoration : les glyphes QCF ont des métriques propres qui
+// placent mal un soulignement classique.
+const REMARK_UNDERLINE =
+  "border-b-2 border-dashed border-sky-500 dark:border-sky-400";
+
+// Mode marquage (admin, après une récitation) : chaque mot touché est
+// transmis au panneau de marquage, qui suit la sourate affichée.
+export type QuranReaderMarking = {
+  onWordTap: (verseKey: string, wordPosition: number | null) => void;
+  onChapterChange: (chapterId: number) => void;
+  // Change de nonce à chaque demande : le lecteur fait défiler jusqu'au
+  // verset, même s'il s'agit du même qu'avant.
+  focusVerse: { verseNumber: number; nonce: number } | null;
+  // Sélection en cours dans le panneau, surlignée dans le texte : une plage
+  // de versets, ou un mot précis (word) quand un seul verset est visé.
+  selection: {
+    chapterId: number;
+    from: number;
+    to: number;
+    word: number | null;
+  } | null;
+};
+
+type MarkingSelection = QuranReaderMarking["selection"];
+
+// Surlignage d'un mot selon la sélection du panneau de marquage : le mot
+// touché est encadré, les versets d'une plage sont teintés.
+function selectionClass(
+  selection: MarkingSelection,
+  verseKey: string,
+  wordPosition: number | null,
+): string | false {
+  if (!selection) return false;
+  const [chapterId, verse] = verseKey.split(":").map(Number);
+  if (
+    chapterId !== selection.chapterId ||
+    verse < selection.from ||
+    verse > selection.to
+  ) {
+    return false;
+  }
+  if (selection.word !== null) {
+    return wordPosition === selection.word
+      ? "bg-primary/25 ring-2 ring-primary"
+      : false;
+  }
+  return "bg-primary/20";
+}
+
 function MushafLines({
   verses,
   fontSizeRem,
@@ -368,8 +430,10 @@ function MushafLines({
   pageNumber,
   singlePageChapter,
   statusMap,
-  onVerseTap,
-  onVerseContextMenu,
+  remarksByVerse,
+  selection,
+  interactive,
+  onWordTap,
   activeVerseKey,
   activeWordPosition,
 }: {
@@ -379,8 +443,12 @@ function MushafLines({
   pageNumber: number;
   singlePageChapter: boolean;
   statusMap: Record<string, MemorizationStatus>;
-  onVerseTap: (verseKey: string) => void;
-  onVerseContextMenu: (event: React.MouseEvent, verseKey: string) => void;
+  remarksByVerse: Map<string, RecitationRemark[]>;
+  selection: MarkingSelection;
+  // Mode marquage : chaque mot se touche. Sinon seuls les mots visés par une
+  // remarque réagissent (ils ouvrent la remarque).
+  interactive: boolean;
+  onWordTap: WordTapHandler;
   activeVerseKey: string | null;
   activeWordPosition: number | null;
 }) {
@@ -443,6 +511,11 @@ function MushafLines({
             >
               {words.map((word, i) => {
                 const status = statusMap[word.verseKey];
+                const hasRemark =
+                  remarksForWord(
+                    remarksByVerse.get(word.verseKey),
+                    word.bodyPosition,
+                  ).length > 0;
                 const isActiveWord =
                   word.verseKey === activeVerseKey &&
                   word.bodyPosition !== null &&
@@ -457,21 +530,27 @@ function MushafLines({
                     }
                     data-tajweed={mushafId === 19 ? "" : undefined}
                     className={cn(
-                      "cursor-pointer rounded-sm transition-colors",
+                      "rounded-sm transition-colors",
+                      (interactive || hasRemark) && "cursor-pointer",
                       word.isFirstWordOfVerse && "scroll-mt-32",
                       status && MEMORIZATION_STYLES[status].tint,
+                      hasRemark && REMARK_UNDERLINE,
+                      selectionClass(
+                        selection,
+                        word.verseKey,
+                        word.bodyPosition,
+                      ),
                       isActiveWord && "bg-primary/30",
                     )}
                     style={{
                       fontFamily: qcfFontFamily(word.glyphPage, mushafId),
                     }}
-                    onClick={() => {
+                    onClick={(e) => {
                       // Skip the tap if this click is the tail end of a
                       // text selection/drag, not an actual tap.
                       if (window.getSelection()?.toString()) return;
-                      onVerseTap(word.verseKey);
+                      onWordTap(e, word.verseKey, word.bodyPosition);
                     }}
-                    onContextMenu={(e) => onVerseContextMenu(e, word.verseKey)}
                   >
                     {word.glyph}
                   </span>
@@ -489,30 +568,62 @@ export function QuranReader({
   initialPage,
   initialChapterId,
   initialVerseNumber,
-  initialMemorizationStatus,
+  memorizationStatus,
+  remarks,
   isAuthenticated,
   hasExplicitPosition,
+  marking,
+  toolbarExtra,
 }: {
   chapters: QuranChapter[];
   initialPage: number;
   initialChapterId: number;
   initialVerseNumber: number;
-  initialMemorizationStatus: Record<string, MemorizationStatus>;
+  // Lecture seule ici : le suivi est tenu par l'admin. En mode marquage, le
+  // parent le met à jour au fil des marquages.
+  memorizationStatus: Record<string, MemorizationStatus>;
+  remarks?: RecitationRemark[];
   isAuthenticated: boolean;
   hasExplicitPosition: boolean;
+  marking?: QuranReaderMarking;
+  // Contenu ajouté dans la barre d'outils (bouton de marquage côté admin).
+  toolbarExtra?: React.ReactNode;
 }) {
   const chaptersById = useMemo(
     () => new Map(chapters.map((c) => [c.id, c])),
     [chapters],
   );
 
-  const [statusMap, setStatusMap] = useState(initialMemorizationStatus);
-  const [, startStatusTransition] = useTransition();
-  // The right-click status menu: which verse it's for and where it opened,
-  // null when closed. A single shared instance rather than one per verse,
-  // since only one can be open at a time and most verses never open one.
-  const [statusMenu, setStatusMenu] = useState<{
-    verseKey: string;
+  const statusMap = memorizationStatus;
+  const markingActive = marking !== undefined;
+  // En mode marquage, le panneau (fixé à droite sur ordinateur) se cale sous
+  // la barre d'outils collée en haut. Sa hauteur varie (retour à la ligne,
+  // légende du tajwid) : on la mesure et on l'expose en variable CSS.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!markingActive || !el) return;
+    const root = document.documentElement;
+    const update = () =>
+      root.style.setProperty(
+        "--quran-toolbar-bottom",
+        `${el.getBoundingClientRect().bottom}px`,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--quran-toolbar-bottom");
+    };
+  }, [markingActive]);
+  const remarksByVerse = useMemo(
+    () => indexOpenRemarksByVerse(remarks ?? []),
+    [remarks],
+  );
+  // Remarques ouvertes au toucher d'un mot souligné, et où les afficher.
+  const [remarkPopover, setRemarkPopover] = useState<{
+    remarks: RecitationRemark[];
     x: number;
     y: number;
   } | null>(null);
@@ -525,68 +636,15 @@ export function QuranReader({
     zenModeStore.getServerSnapshot,
   );
 
-  // Sets a verse's memorization status directly. Updates the UI immediately
-  // (must feel instant) and rolls back only if the server action reports an
-  // error — no loading state, no revalidation round-trip. Shared by
-  // tap-to-cycle and the right-click status menu.
-  function applyVerseStatus(verseKey: string, next: MemorizationStatus | null) {
-    const previous = statusMap[verseKey] ?? null;
-    if (next === previous) return;
-
-    setStatusMap((prev) => {
-      const draft = { ...prev };
-      if (next === null) delete draft[verseKey];
-      else draft[verseKey] = next;
-      return draft;
-    });
-    // Fixed id: repeated taps replace this toast in place instead of
-    // stacking a new one each time, which would bury the current status
-    // under a pile of past ones.
-    toast(`Verset marqué : ${memorizationStatusLabel(next)}`, {
-      id: "memorization-status",
-    });
-
-    startStatusTransition(async () => {
-      const [chapterId, verseNumber] = verseKey.split(":").map(Number);
-      const result = await setVerseMemorizationStatus(
-        chapterId,
-        verseNumber,
-        next,
-      );
-      if (result.error) {
-        setStatusMap((prev) => {
-          const draft = { ...prev };
-          if (previous === null) delete draft[verseKey];
-          else draft[verseKey] = previous;
-          return draft;
-        });
-        toast.error(result.error);
-      }
-    });
-  }
-
-  function handleVerseTap(verseKey: string) {
-    if (!isAuthenticated) {
-      toast.error("Connecte-toi pour suivre ta mémorisation.");
+  const handleWordTap: WordTapHandler = (event, verseKey, wordPosition) => {
+    if (marking) {
+      marking.onWordTap(verseKey, wordPosition);
       return;
     }
-    applyVerseStatus(
-      verseKey,
-      nextMemorizationStatus(statusMap[verseKey] ?? null),
-    );
-  }
-
-  // Right-click (or long-press-equivalent context menu) opens a picker with
-  // every status directly selectable, so fixing a misclick or jumping
-  // straight to "Maîtrisé" doesn't require cycling through the others first.
-  function handleVerseContextMenu(event: React.MouseEvent, verseKey: string) {
-    event.preventDefault();
-    if (!isAuthenticated) {
-      toast.error("Connecte-toi pour suivre ta mémorisation.");
-      return;
-    }
-    setStatusMenu({ verseKey, x: event.clientX, y: event.clientY });
-  }
+    const matching = remarksForWord(remarksByVerse.get(verseKey), wordPosition);
+    if (matching.length === 0) return;
+    setRemarkPopover({ remarks: matching, x: event.clientX, y: event.clientY });
+  };
 
   const [selectedChapterId, setSelectedChapterId] = useState(initialChapterId);
   const [selectedVerseNumber, setSelectedVerseNumber] =
@@ -627,6 +685,12 @@ export function QuranReader({
   const lastMushafIdRef = useRef(mushafId);
 
   const selectedChapter = chaptersById.get(selectedChapterId) ?? chapters[0];
+
+  // Le panneau de marquage suit la sourate affichée.
+  const onMarkingChapterChange = marking?.onChapterChange;
+  useEffect(() => {
+    onMarkingChapterChange?.(selectedChapterId);
+  }, [onMarkingChapterChange, selectedChapterId]);
   const previousChapter = chaptersById.get(selectedChapterId - 1);
   const nextChapter = chaptersById.get(selectedChapterId + 1);
 
@@ -973,6 +1037,16 @@ export function QuranReader({
     }
   }
 
+  // Sélectionner une plage dans le panneau de marquage amène le lecteur
+  // sur son premier verset.
+  const focusVerse = marking?.focusVerse;
+  useEffect(() => {
+    if (!focusVerse) return;
+    goToVerse(selectedChapterId, focusVerse.verseNumber);
+    // Ne réagit qu'à une nouvelle demande (nonce), pas au changement de sourate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusVerse?.nonce]);
+
   function handleNavigate(chapterId: number, verseNumber: number) {
     setLoadFailures(0);
     setSelectedChapterId(chapterId);
@@ -1006,6 +1080,9 @@ export function QuranReader({
       className={cn(
         viewMode === "arabic" &&
           "w-screen -ml-[calc(50vw-50%)] -mr-[calc(50vw-50%)]",
+        // Place pour le panneau de marquage, fixé à droite sur ordinateur
+        // et en bas sur téléphone.
+        markingActive && !zenMode && "pb-[50vh] md:pr-[25rem] md:pb-0",
       )}
     >
       <div
@@ -1094,8 +1171,10 @@ export function QuranReader({
                       : false
                   }
                   statusMap={statusMap}
-                  onVerseTap={handleVerseTap}
-                  onVerseContextMenu={handleVerseContextMenu}
+                  remarksByVerse={remarksByVerse}
+                  selection={marking?.selection ?? null}
+                  interactive={markingActive}
+                  onWordTap={handleWordTap}
                   activeVerseKey={audioPlayer.activeVerseKey}
                   activeWordPosition={audioPlayer.activeWordPosition}
                 />
@@ -1110,17 +1189,20 @@ export function QuranReader({
                       key={verse.verseKey}
                       id={`verse-${verse.verseKey}`}
                       className={cn(
-                        "-mx-2 mb-5 scroll-mt-32 cursor-pointer rounded-md px-2 py-1 transition-colors",
+                        "-mx-2 mb-5 scroll-mt-32 rounded-md px-2 py-1 transition-colors",
+                        markingActive && "cursor-pointer",
                         status && MEMORIZATION_STYLES[status].tint,
+                        selectionClass(
+                          marking?.selection ?? null,
+                          verse.verseKey,
+                          null,
+                        ),
                         isActiveVerse && "ring-1 ring-primary/50",
                       )}
-                      onClick={() => {
+                      onClick={(e) => {
                         if (window.getSelection()?.toString()) return;
-                        handleVerseTap(verse.verseKey);
+                        handleWordTap(e, verse.verseKey, null);
                       }}
-                      onContextMenu={(e) =>
-                        handleVerseContextMenu(e, verse.verseKey)
-                      }
                     >
                       <p
                         dir="rtl"
@@ -1128,19 +1210,39 @@ export function QuranReader({
                         style={{ fontSize: `${fontSizeRem}rem` }}
                         className="font-quran text-right leading-loose"
                       >
-                        {bodyWords.map((w, i) => (
-                          <span
-                            key={i}
-                            className={cn(
-                              "rounded-sm transition-colors",
-                              isActiveVerse &&
-                                i + 1 === audioPlayer.activeWordPosition &&
-                                "bg-primary/30",
-                            )}
-                          >
-                            {w.text}{" "}
-                          </span>
-                        ))}
+                        {bodyWords.map((w, i) => {
+                          const hasRemark =
+                            remarksForWord(
+                              remarksByVerse.get(verse.verseKey),
+                              i + 1,
+                            ).length > 0;
+                          return (
+                            <span
+                              key={i}
+                              className={cn(
+                                "rounded-sm transition-colors",
+                                (markingActive || hasRemark) && "cursor-pointer",
+                                hasRemark && REMARK_UNDERLINE,
+                                marking?.selection?.word != null &&
+                                  selectionClass(
+                                    marking.selection,
+                                    verse.verseKey,
+                                    i + 1,
+                                  ),
+                                isActiveVerse &&
+                                  i + 1 === audioPlayer.activeWordPosition &&
+                                  "bg-primary/30",
+                              )}
+                              onClick={(e) => {
+                                if (window.getSelection()?.toString()) return;
+                                e.stopPropagation();
+                                handleWordTap(e, verse.verseKey, i + 1);
+                              }}
+                            >
+                              {w.text}{" "}
+                            </span>
+                          );
+                        })}
                         <span className="font-quran align-middle">
                           {endText}
                         </span>
@@ -1257,10 +1359,13 @@ export function QuranReader({
   return (
     <div>
       {!zenMode && (
-        <div className="sticky top-[63px] z-20 w-screen -ml-[calc(50vw-50%)] -mr-[calc(50vw-50%)] border-b bg-background/95 backdrop-blur-sm">
+        <div
+          ref={toolbarRef}
+          className="sticky top-[63px] z-20 w-screen -ml-[calc(50vw-50%)] -mr-[calc(50vw-50%)] border-b bg-background/95 backdrop-blur-sm">
           <div className="mx-auto w-full max-w-5xl">
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 md:px-6">
               {chapterVerseSelector}
+              {toolbarExtra}
               {/* Sur mobile, les réglages passent dans un tiroir : la barre
                   collée en haut ne garde que la navigation. */}
               <div className="contents md:hidden">
@@ -1413,51 +1518,37 @@ export function QuranReader({
         </ZenDialog.Portal>
       </ZenDialog.Root>
 
-      <Menu.Root
-        open={statusMenu !== null}
+      <Popover.Root
+        open={remarkPopover !== null}
         onOpenChange={(open) => {
-          if (!open) setStatusMenu(null);
+          if (!open) setRemarkPopover(null);
         }}
       >
-        <Menu.Portal>
-          <Menu.Positioner
-            className="outline-none"
+        <Popover.Portal>
+          <Popover.Positioner
+            className="z-50 outline-none"
             anchor={
-              statusMenu ? pointAnchor(statusMenu.x, statusMenu.y) : undefined
+              remarkPopover
+                ? pointAnchor(remarkPopover.x, remarkPopover.y)
+                : undefined
             }
-            sideOffset={2}
+            sideOffset={6}
           >
-            <Menu.Popup className="z-50 min-w-44 origin-(--transform-origin) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-              {MEMORIZATION_CYCLE.map((status) => {
-                const isActive =
-                  statusMenu != null &&
-                  (statusMap[statusMenu.verseKey] ?? null) === status;
-                return (
-                  <Menu.Item
-                    key={status ?? "none"}
-                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                    onClick={() => {
-                      if (statusMenu)
-                        applyVerseStatus(statusMenu.verseKey, status);
-                    }}
-                  >
-                    <span
-                      className={cn(
-                        "size-2.5 shrink-0 rounded-full",
-                        status
-                          ? MEMORIZATION_STYLES[status].solid
-                          : "bg-muted-foreground/40",
-                      )}
-                    />
-                    {memorizationStatusLabel(status)}
-                    {isActive && <Check className="ml-auto size-3.5" />}
-                  </Menu.Item>
-                );
-              })}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+            <Popover.Popup className="w-72 max-w-[calc(100vw-2rem)] origin-(--transform-origin) space-y-3 rounded-lg bg-popover p-3 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
+              {remarkPopover?.remarks.map((remark) => (
+                <div key={remark.id} className="space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    Remarque de récitation ·{" "}
+                    {formatRemarkDate(remark.createdAt)} ·{" "}
+                    {remarkVerseLabel(remark)}
+                  </p>
+                  <p className="whitespace-pre-line">{remark.body}</p>
+                </div>
+              ))}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
 
       {audioPlayer.elements}
     </div>

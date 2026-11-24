@@ -253,6 +253,13 @@
       "when": 1795448922863,
       "tag": "0035_student_profile_info",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795546367078,
+      "tag": "0036_recitation_remarks",
+      "breakpoints": true
     }
   ]
 }

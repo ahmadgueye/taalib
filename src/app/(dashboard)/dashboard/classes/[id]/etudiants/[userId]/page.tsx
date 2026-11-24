@@ -1,10 +1,12 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, TriangleAlert } from "lucide-react";
+import { Check, ClipboardCheck, TriangleAlert } from "lucide-react";
 
 import { Breadcrumbs } from "@/components/dashboard/breadcrumbs";
 import { GrantAttemptButton } from "@/components/dashboard/grant-attempt-button";
 import { MemorizationDashboard } from "@/components/public/memorization-dashboard";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentProfile } from "@/lib/auth/get-session";
 import { INACTIVE_AFTER_DAYS, isInactive } from "@/lib/class-progress";
@@ -296,9 +298,21 @@ export default async function ClassStudentPage({ params }: Props) {
       </section>
 
       <section className="mt-10">
-        <h2 className="font-heading text-lg font-semibold tracking-tight">
-          Mémorisation du Qur&apos;an
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-heading text-lg font-semibold tracking-tight">
+            Mémorisation du Qur&apos;an
+          </h2>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            render={<Link href={`/coran?eleve=${userId}`} />}
+            nativeButton={false}
+          >
+            <ClipboardCheck />
+            Marquer une récitation
+          </Button>
+        </div>
         <div className="mt-4">
           <MemorizationDashboard
             chapters={chapters}

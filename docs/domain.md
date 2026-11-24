@@ -514,49 +514,67 @@ sur l'API externe Quran Foundation).
   et partagé entre les instances du lecteur ouvertes dans plusieurs onglets
   via `useSyncExternalStore`.
 
-Un utilisateur connecté peut aussi **suivre sa mémorisation** verset par
-verset directement depuis le lecteur : clic droit (menu contextuel) sur un
-verset pour lui assigner un statut — `en_cours`, `à renforcer` ou `maîtrisé`
-(table `quran_memorization`, voir [`database.md`](./database.md)). C'est un
-module *séparé* de la progression de cours (`ressource_progress`) : il ne
-concerne que le Coran et n'a aucun lien avec `cours`/`thematiques`.
+Chaque élève a un **suivi de mémorisation** verset par verset — statut
+`en_cours`, `à renforcer` ou `maîtrisé` (table `quran_memorization`, voir
+[`database.md`](./database.md)). C'est un module *séparé* de la progression
+de cours (`ressource_progress`) : il ne concerne que le Coran et n'a aucun
+lien avec `cours`/`thematiques`.
 
-- **Mise à jour verset par verset** — `setVerseMemorizationStatus`
-  (`lib/actions/memorization.ts`) fait un simple upsert/delete sur
-  `(userId, verseKey)` ; volontairement pas de `revalidatePath` (le lecteur
-  met déjà à jour sa carte de statuts de façon optimiste pour rester
-  instantané au clic).
-- **Mise à jour par comptage** — `setChapterMemorizedCount` permet de déclarer
-  "j'ai mémorisé les N premiers versets de cette sourate" en une fois (utilisé
-  sur `/memorisation`, la page de synthèse) : les versets `1..N` passent
-  `maitrise`, tout ce qui dépasse `N` est effacé — baisser le nombre "rembobine"
-  donc réellement la progression au lieu de laisser des versets orphelins.
+**Le suivi est tenu par l'admin, pas par l'élève.** Les élèves ne
+remplissaient pas leur suivi eux-mêmes ; désormais l'admin le met à jour
+après chaque récitation, et l'élève ne fait que le lire. Les statuts saisis
+avant ce changement par les élèves sont conservés comme point de départ.
+
+- **Mode marquage (admin)** — dans `/coran`, un admin voit le bouton
+  « Marquer une récitation » (`components/recitation/recitation-student-picker.tsx`,
+  rendu seulement si le rôle est `admin`, décidé côté serveur). Choisir un
+  élève ouvre `/coran?eleve=<id>` : le lecteur affiche alors le suivi de cet
+  élève, avec un bandeau « Tu marques pour : … » et un panneau
+  (`recitation-marker.tsx`, à droite sur ordinateur, en bas sur téléphone)
+  qui suit la sourate affichée. On y touche un premier puis un dernier
+  verset sur la carte des versets pour choisir une plage, puis on applique
+  un statut (`setVersesStatus`, un seul upsert pour toute la plage). La fiche
+  élève du dashboard a un lien « Marquer une récitation » vers ce mode.
+- **Remarques de récitation** — table `recitation_remarks`. Une remarque vise
+  la sourate entière, une plage de versets, un verset, ou un **mot précis**
+  (toucher un mot dans le lecteur en mode marquage). Une remarque sur un mot
+  passe le verset « à renforcer » (`addRemark`, même transaction). L'admin
+  peut modifier, supprimer et marquer une remarque « réglée » (ou la
+  rouvrir). L'élève ne peut pas répondre. Le statut reste au niveau du
+  verset : seules les remarques descendent au mot, pour ne pas toucher aux
+  calculs de progression.
+- **Côté élève** — le lecteur est en lecture seule : couleurs de statut, et
+  mots (ou versets) visés par une remarque ouverte soulignés en pointillés ;
+  les toucher ouvre la remarque. Le texte reste neutre (« Remarque de
+  récitation ») : rien n'indique qui l'a écrite ni le rôle de l'auteur.
 - **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) affiche
   d'abord un mini tableau de bord (`memorization-dashboard.tsx` : répartition
   par statut, sourates à renforcer, proches de la maîtrise, activité
-  récente), puis `memorization-summary.tsx` qui liste les
-  114 sourates avec leur statut agrégé, triable par sourate/statut/nombre de
-  versets mémorisés/pourcentage, et permet la saisie rapide par comptage
-  décrite ci-dessus. `memorization-progress-bar.tsx` affiche une frise
+  récente), puis le panneau **Remarques de récitation**
+  (`recitation-remarks-panel.tsx` : classées par sourate puis par verset,
+  les réglées repliées en bas, chacune renvoie au verset dans le lecteur),
+  puis `memorization-summary.tsx` qui liste les 114 sourates avec leur
+  statut agrégé, triable par sourate/statut/nombre de versets
+  mémorisés/pourcentage. `memorization-progress-bar.tsx` affiche une frise
   verset-par-verset (une cellule = un verset) réutilisée dans le lecteur et
   sur cette page.
 
 ### Pas de révision planifiée
 
 Il n'y a pas de rappel ni de révision planifiée par l'app : le statut
-`a_renforcer` est un simple repère que l'élève pose lui-même dans le lecteur,
+`a_renforcer` est un simple repère posé après une récitation,
 repris dans la liste « À renforcer » du tableau de bord de `/memorisation`.
 La révision espacée verset par verset (boîtes de Leitner, page
 `/memorisation/revision`, cloche du header) a été retirée : elle demandait à
 l'élève de déclarer chaque jour ce qu'il savait, ce qui était trop lourd. La
-révision se fait avec l'enseignant ; une révision pilotée par l'enseignant
-pourra venir plus tard si le besoin revient.
+révision se fait avec l'enseignant, qui reporte le résultat de chaque
+récitation dans le mode marquage décrit plus haut.
 
 C'est le module le plus complexe du repo en volume de code (plus de 1200
 lignes pour le seul composant `quran-reader.tsx`) — à isoler mentalement du
 reste pour la partie lecture/audio : elle ne touche ni Drizzle ni Supabase,
-seulement l'API Quran Foundation. Seule la mémorisation (statuts par verset)
-passe par la base applicative.
+seulement l'API Quran Foundation. Seuls la mémorisation (statuts par verset)
+et les remarques de récitation passent par la base applicative.
 
 ## Classes
 

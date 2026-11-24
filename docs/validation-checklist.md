@@ -130,10 +130,24 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] `/quiz/[id]/historique` : liste chronologique des tentatives (date,
       score) ; cliquer une tentative ouvre son détail avec la correction
       complète
-- [ ] Mémorisation : toucher un verset → statut (en cours / à renforcer /
-      maîtrisé) et retour à « aucun »
-- [ ] `/memorisation` : tableau de bord et progression par sourate ; définir
-      « N versets mémorisés » sur une sourate, puis réduire le nombre
+- [ ] Mémorisation (élève) : le lecteur affiche les couleurs de statut mais
+      toucher un verset ne change rien ; `/memorisation` n'a plus de champ
+      de saisie
+- [ ] Mode marquage (admin) : dans `/coran`, « Marquer une récitation » →
+      choisir un élève → bandeau « Tu marques pour : … » et panneau de
+      marquage ; le bouton n'apparaît pas pour un élève ni un contributeur,
+      et `/coran?eleve=<id>` ouvert par un élève affiche son propre suivi
+- [ ] Carte des versets : toucher 1 puis 25 → « Maîtrisé » colore la plage
+      dans la carte et le lecteur ; « Effacer » la remet à zéro ; changer de
+      sourate dans le lecteur met la carte à jour
+- [ ] Toucher un mot dans le lecteur → remarque « Verset N, mot M » → le
+      verset passe « à renforcer » ; côté élève le mot est souligné et le
+      toucher ouvre la remarque
+- [ ] Remarque sur une plage et sur toute la sourate ; modifier, supprimer,
+      marquer réglée puis rouvrir ; côté élève, `/memorisation` les liste par
+      sourate et par verset, les réglées repliées en bas
+- [ ] Fiche élève du dashboard : « Marquer une récitation » ouvre le mode
+      marquage pour cet élève
 - [ ] Marquer un verset « à renforcer » → sa sourate apparaît dans la liste
       « À renforcer » de `/memorisation` ; plus de cloche dans le header ni de
       page `/memorisation/revision` (404)

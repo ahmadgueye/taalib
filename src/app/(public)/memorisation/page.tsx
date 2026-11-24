@@ -7,6 +7,7 @@ import {
   getMemorizationStatus,
   getRecentChapterActivity,
 } from "@/lib/db/queries/quran-memorization";
+import { getRemarksForUser } from "@/lib/db/queries/recitation-remarks";
 import { getChapters } from "@/lib/quran/queries";
 
 export const metadata: Metadata = {
@@ -18,10 +19,11 @@ export default async function MemorisationPage() {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login?next=/memorisation");
 
-  const [chapters, statusMap, recentActivity] = await Promise.all([
+  const [chapters, statusMap, recentActivity, remarks] = await Promise.all([
     getChapters(),
     getMemorizationStatus(profile.id),
     getRecentChapterActivity(profile.id),
+    getRemarksForUser(profile.id),
   ]);
 
   return (
@@ -30,8 +32,9 @@ export default async function MemorisationPage() {
         Mon parcours de mémorisation
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Renseigne le nombre de versets mémorisés pour chaque sourate —
-        elle passe à 100% dès que ce nombre atteint son total de versets.
+        Ta progression est mise à jour après chaque récitation. Retrouve
+        ici les versets à retravailler et les remarques qui les
+        accompagnent.
       </p>
 
       <div className="mt-6">
@@ -39,6 +42,7 @@ export default async function MemorisationPage() {
           chapters={chapters}
           statusMap={statusMap}
           recentActivity={recentActivity}
+          remarks={remarks}
         />
       </div>
     </div>

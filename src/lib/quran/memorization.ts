@@ -26,9 +26,7 @@ export const MEMORIZATION_STYLES: Record<
   },
 };
 
-// Tap-to-cycle order in the reader: not started -> learning -> needs
-// reinforcement -> mastered -> back to not started. Also drives the
-// right-click status menu's option order.
+// Display order of the statuses (legend of the sourate navigator).
 export const MEMORIZATION_CYCLE: (MemorizationStatus | null)[] = [
   null,
   "en_cours",
@@ -36,19 +34,11 @@ export const MEMORIZATION_CYCLE: (MemorizationStatus | null)[] = [
   "maitrise",
 ];
 
-// Human-readable label for the tap-to-cycle toast — "Non commencé" has no
-// entry in MEMORIZATION_STYLES since it renders with no tint at all.
+// Human-readable label — "Non commencé" has no entry in MEMORIZATION_STYLES since it renders with no tint at all.
 export function memorizationStatusLabel(
   status: MemorizationStatus | null
 ): string {
   return status ? MEMORIZATION_STYLES[status].label : "Non commencé";
-}
-
-export function nextMemorizationStatus(
-  current: MemorizationStatus | null
-): MemorizationStatus | null {
-  const index = MEMORIZATION_CYCLE.indexOf(current);
-  return MEMORIZATION_CYCLE[(index + 1) % MEMORIZATION_CYCLE.length];
 }
 
 export type ChapterMemorizationSummary = {
@@ -109,23 +99,6 @@ export function chapterMemorizationStatus(
   if (summary.aRenforcer > 0) return "a_renforcer";
   if (summary.tracked > 0) return "en_cours";
   return null;
-}
-
-// Mirrors what setChapterMemorizedCount does server-side: verses 1..count
-// become "maîtrisé", anything past count is cleared — applied locally right
-// away so the UI updates without waiting on a server round-trip.
-export function applyChapterCount(
-  prev: Record<string, MemorizationStatus>,
-  chapter: QuranChapter,
-  count: number
-): Record<string, MemorizationStatus> {
-  const next = { ...prev };
-  for (let verseNumber = 1; verseNumber <= chapter.versesCount; verseNumber++) {
-    const key = `${chapter.id}:${verseNumber}`;
-    if (verseNumber <= count) next[key] = "maitrise";
-    else delete next[key];
-  }
-  return next;
 }
 
 export type WordProgressBreakdown = {
