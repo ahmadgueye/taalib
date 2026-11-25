@@ -147,7 +147,8 @@ Règles implicites à connaître :
   gros composant du repo, voir [`domain.md`](./domain.md#lecteur-du-coran)),
   `quran-audio-player.tsx` (lecture + surbrillance mot-à-mot),
   `memorization-workspace.tsx` (page `/memorisation`, assemble
-  `memorization-dashboard.tsx` = mini tableau de bord,
+  `memorization-dashboard.tsx` = pourcentage et barre par statut, listes
+  courtes, `juz-progress-grid.tsx` = grille des 30 juz et de leurs hizb,
   `memorization-summary.tsx` = liste des 114 sourates et
   `memorization-progress-bar.tsx` = frise verset par verset,
   `recitation-remarks-panel.tsx` = remarques de récitation de l'élève, voir

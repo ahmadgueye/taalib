@@ -57,27 +57,19 @@ function JuzCard({
       <Link
         href={`/coran?sourate=${juz.start[0]}&verset=${juz.start[1]}`}
         className={cn(
-          "flex h-full flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/50",
+          "flex h-full flex-col gap-2 rounded-lg border p-2.5 transition-colors hover:bg-muted/50 sm:p-3",
           juz.complete && "border-emerald-500/40 bg-emerald-500/5",
           !started && "text-muted-foreground"
         )}
       >
         <span className="flex items-center gap-1.5 text-sm font-medium">
           Juz {juz.number}
-          {juz.complete ? (
+          {juz.complete && (
             <CircleCheck
               aria-label="terminé"
               className="ml-auto size-4 text-emerald-600 dark:text-emerald-400"
             />
-          ) : (
-            <span className="ml-auto text-xs tabular-nums">
-              {formatSectionPercent(juz)}
-            </span>
           )}
-        </span>
-        <span className="truncate text-xs text-muted-foreground">
-          {chapter?.nameSimple ?? `Sourate ${juz.start[0]}`}
-          {juz.start[1] > 1 && ` ${juz.start[1]}`}
         </span>
         {/* Une seule barre pour le juz ; le trait d'un pixel marque la
             limite entre ses deux hizb. */}
@@ -90,6 +82,17 @@ function JuzCard({
               className="flex-1 rounded-none"
             />
           ))}
+        </span>
+        {/* Sur téléphone, trois tuiles par ligne : le nom de la sourate de
+            départ n'apparaît qu'à partir de sm. */}
+        <span className="flex items-baseline gap-2 text-xs text-muted-foreground">
+          <span className="tabular-nums">
+            {juz.complete ? "Terminé" : formatSectionPercent(juz)}
+          </span>
+          <span className="ml-auto hidden truncate sm:inline">
+            {chapter?.nameSimple ?? `Sourate ${juz.start[0]}`}
+            {juz.start[1] > 1 && ` ${juz.start[1]}`}
+          </span>
         </span>
       </Link>
     </li>
@@ -113,12 +116,12 @@ export function JuzProgressGrid({
   return (
     <section className="flex flex-col gap-3 rounded-xl border p-5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-sm font-medium">Juz et hizb</h2>
+        <h2 className="font-heading text-lg font-semibold">Juz et hizb</h2>
         <p className="text-xs text-muted-foreground">
           {completed}/30 juz terminés · {hizbCompleted}/60 hizb terminés
         </p>
       </div>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <ol className="grid grid-cols-3 gap-2 lg:grid-cols-5">
         {[...progress.juz].reverse().map((juz) => (
           <JuzCard
             key={juz.number}

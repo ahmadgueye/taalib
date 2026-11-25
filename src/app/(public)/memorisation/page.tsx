@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import type { MemorizationTab } from "@/components/public/memorization-tabs";
 import { MemorizationWorkspace } from "@/components/public/memorization-workspace";
 import { getCurrentProfile } from "@/lib/auth/get-session";
 import {
@@ -15,7 +16,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function MemorisationPage() {
+export default async function MemorisationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ onglet?: string }>;
+}) {
+  const { onglet } = await searchParams;
+  const defaultTab: MemorizationTab =
+    onglet === "juz" || onglet === "sourates" ? onglet : "apercu";
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login?next=/memorisation");
 
@@ -32,9 +40,7 @@ export default async function MemorisationPage() {
         Mon parcours de mémorisation
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Ta progression est mise à jour après chaque récitation. Retrouve
-        ici les versets à retravailler et les remarques qui les
-        accompagnent.
+        Ta progression est mise à jour après chaque récitation.
       </p>
 
       <div className="mt-6">
@@ -43,6 +49,7 @@ export default async function MemorisationPage() {
           statusMap={statusMap}
           recentActivity={recentActivity}
           remarks={remarks}
+          defaultTab={defaultTab}
         />
       </div>
     </div>

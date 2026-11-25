@@ -549,15 +549,28 @@ avant ce changement par les élèves sont conservés comme point de départ.
   mots (ou versets) visés par une remarque ouverte soulignés en pointillés ;
   les toucher ouvre la remarque. Le texte reste neutre (« Remarque de
   récitation ») : rien n'indique qui l'a écrite ni le rôle de l'auteur.
-- **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) affiche
-  d'abord un mini tableau de bord (`memorization-dashboard.tsx` : répartition
-  par statut, grille **Juz et hizb**, sourates à renforcer, proches de la
-  maîtrise, activité récente), puis le panneau **Remarques de récitation**
-  (`recitation-remarks-panel.tsx` : classées par sourate puis par verset,
-  les réglées repliées en bas, chacune renvoie au verset dans le lecteur),
-  puis `memorization-summary.tsx` qui liste les 114 sourates avec leur
-  statut agrégé, triable par sourate/statut/nombre de versets
-  mémorisés/pourcentage. `memorization-progress-bar.tsx` affiche une frise
+- **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) tient
+  sur une colonne, pensée d'abord pour le téléphone, répartie en trois
+  onglets (`memorization-tabs.tsx`, l'onglet ouvert suit `?onglet=juz` ou
+  `?onglet=sourates`, comme sur `/compte`). **Aperçu**, ouvert par défaut,
+  regroupe les blocs 1 à 3 ; **Juz** le bloc 4 ; **Sourates** le bloc 5 :
+  1. le pourcentage du Qur'an maîtrisé, avec **une seule barre** par statut
+     et le nombre de versets de chaque statut (`MemorizationOverview`) ;
+  2. le panneau **Remarques de récitation** (`recitation-remarks-panel.tsx` :
+     classées par sourate puis par verset, les réglées repliées en bas,
+     chacune renvoie au verset dans le lecteur) ;
+  3. trois courtes listes de sourates : à renforcer, proches de la
+     maîtrise, reprise récente (`MemorizationShortlists`) ;
+  4. la grille **Juz et hizb** (trois juz par ligne sur téléphone) ;
+  5. toutes les sourates (`memorization-summary.tsx`), de la sourate 114
+     à la sourate 1 par défaut (on mémorise souvent en partant de la fin,
+     ces sourates apparaissent donc en premier), triable par
+     sourate, statut, versets maîtrisés ou pourcentage ; la colonne Statut
+     est masquée sur téléphone.
+
+  La fiche élève du dashboard reprend les blocs 1, 3 et 4
+  (`MemorizationDashboard`). Pas d'anneau ni de donut : avec des bouts
+  arrondis, une part minuscule y prenait la taille d'un point épais. `memorization-progress-bar.tsx` affiche une frise
   verset-par-verset (une cellule = un verset) réutilisée dans le lecteur et
   sur cette page.
 

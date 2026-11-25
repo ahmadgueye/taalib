@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { JuzProgressGrid } from "@/components/public/juz-progress-grid";
 import type { MemorizationStatus } from "@/lib/db/schema";
 import {
   computeChapterMemorizationSummaries,
@@ -11,22 +12,18 @@ import {
 } from "@/lib/quran/memorization";
 import {
   computeQuranProgress,
-  type WordProgressBreakdown,
+  sectionPercent,
+  type QuranProgress,
 } from "@/lib/quran/sections";
-import { JuzProgressGrid } from "@/components/public/juz-progress-grid";
 import type { QuranChapter } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 
 const LIST_SIZE = 3;
 
-const NON_COMMENCE_STYLE = {
-  solid: "bg-muted-foreground/40",
-  stroke: "stroke-muted-foreground/25",
-  label: "Non commencé",
-};
-
-function formatPercent(ratio: number): string {
-  return `${(ratio * 100).toFixed(2)}%`;
+function formatPercent(percent: number): string {
+  return `${percent.toLocaleString("fr-FR", {
+    maximumFractionDigits: percent < 10 ? 2 : 1,
+  })} %`;
 }
 
 function formatRelativeDate(iso: string): string {
@@ -39,130 +36,121 @@ function formatRelativeDate(iso: string): string {
   );
 }
 
-function StatusDonut({
-  breakdown,
-  size = 144,
-  strokeWidth = 16,
+function plural(n: number, singular: string, pluralForm: string) {
+  return `${n} ${n > 1 ? pluralForm : singular}`;
+}
+
+// Pourcentage du Qur'an maîtrisé et une seule barre par statut (au prorata
+// des mots) : une barre droite garde les proportions, là où un anneau avec
+// des bouts arrondis gonflait les toutes petites parts.
+export function MemorizationOverview({
+  chapters,
+  statusMap,
+  progress,
 }: {
-  breakdown: WordProgressBreakdown;
-  size?: number;
-  strokeWidth?: number;
+  chapters: QuranChapter[];
+  statusMap: Record<string, MemorizationStatus>;
+  progress: QuranProgress;
 }) {
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const gap = 3;
+  const { global } = progress;
+  const statuses = Object.values(statusMap);
+  const count = (status: MemorizationStatus) =>
+    statuses.filter((s) => s === status).length;
+  const masteredChapters = computeChapterMemorizationSummaries(
+    chapters,
+    statusMap,
+  ).filter((s) => s.maitrise === s.chapter.versesCount).length;
 
   const segments = [
-    { key: "maitrise", value: breakdown.maitrise, ...MEMORIZATION_STYLES.maitrise },
-    { key: "en_cours", value: breakdown.enCours, ...MEMORIZATION_STYLES.en_cours },
+    {
+      key: "maitrise",
+      words: global.maitrise,
+      label: plural(count("maitrise"), "verset maîtrisé", "versets maîtrisés"),
+      solid: MEMORIZATION_STYLES.maitrise.solid,
+    },
+    {
+      key: "en_cours",
+      words: global.enCours,
+      label: `${count("en_cours")} en cours`,
+      solid: MEMORIZATION_STYLES.en_cours.solid,
+    },
     {
       key: "a_renforcer",
-      value: breakdown.aRenforcer,
-      ...MEMORIZATION_STYLES.a_renforcer,
+      words: global.aRenforcer,
+      label: `${count("a_renforcer")} à renforcer`,
+      solid: MEMORIZATION_STYLES.a_renforcer.solid,
     },
-    { key: "non_commence", value: breakdown.nonCommence, ...NON_COMMENCE_STYLE },
-  ];
-
-  let cumulative = 0;
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      className="-rotate-90 shrink-0"
-      role="img"
-      aria-label="Répartition de la mémorisation par statut"
-    >
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        strokeWidth={strokeWidth}
-        className="fill-none stroke-muted"
-      />
-      {segments.map((segment) => {
-        if (segment.value <= 0 || breakdown.total <= 0) return null;
-        const share = segment.value / breakdown.total;
-        const length = Math.max(share * circumference - gap, 0);
-        const offset = -cumulative;
-        cumulative += share * circumference;
-        return (
-          <circle
-            key={segment.key}
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            strokeWidth={strokeWidth}
-            strokeDasharray={`${length} ${circumference - length}`}
-            strokeDashoffset={offset}
-            strokeLinecap="round"
-            className={cn("fill-none transition-all duration-300", segment.stroke)}
-          >
-            <title>{`${segment.label} : ${formatPercent(share)}`}</title>
-          </circle>
-        );
-      })}
-    </svg>
-  );
-}
-
-function DonutLegend({ breakdown }: { breakdown: WordProgressBreakdown }) {
-  const segments = [
-    { key: "maitrise", value: breakdown.maitrise, ...MEMORIZATION_STYLES.maitrise },
-    { key: "en_cours", value: breakdown.enCours, ...MEMORIZATION_STYLES.en_cours },
-    {
-      key: "a_renforcer",
-      value: breakdown.aRenforcer,
-      ...MEMORIZATION_STYLES.a_renforcer,
-    },
-    { key: "non_commence", value: breakdown.nonCommence, ...NON_COMMENCE_STYLE },
   ];
 
   return (
-    <ul className="flex flex-col gap-2 text-sm">
-      {segments.map((segment) => (
-        <li key={segment.key} className="flex items-center gap-2">
-          <span className={cn("size-2.5 shrink-0 rounded-full", segment.solid)} />
-          <span className="text-muted-foreground">{segment.label}</span>
-          <span className="ml-auto tabular-nums font-medium">
-            {formatPercent(breakdown.total > 0 ? segment.value / breakdown.total : 0)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <section className="flex flex-col gap-3 rounded-xl border p-5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <p className="font-heading text-3xl font-semibold tabular-nums">
+          {formatPercent(sectionPercent(global))}
+        </p>
+        <p className="text-sm text-muted-foreground">du Qur&apos;an maîtrisé</p>
+      </div>
+      <div
+        role="img"
+        aria-label={`Répartition : ${segments.map((s) => s.label).join(", ")}`}
+        className="flex h-2.5 overflow-hidden rounded-full bg-muted"
+      >
+        {segments.map((segment) =>
+          segment.words > 0 ? (
+            <div
+              key={segment.key}
+              className={cn("min-w-0.5", segment.solid)}
+              style={{ width: `${(segment.words / global.total) * 100}%` }}
+            />
+          ) : null,
+        )}
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {segments.map((segment) => (
+          <li key={segment.key} className="flex items-center gap-1.5">
+            <span aria-hidden className={cn("size-2 rounded-full", segment.solid)} />
+            {segment.label}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {masteredChapters}/{chapters.length} sourates terminées · calculé au
+        prorata des mots de chaque verset
+      </p>
+    </section>
   );
 }
 
-function ChapterListCard({
+function ChapterList({
   title,
   entries,
   emptyLabel,
   renderMeta,
 }: {
   title: string;
-  entries: ChapterListEntry[];
+  entries: { chapter: QuranChapter }[];
   emptyLabel: string;
-  renderMeta: (entry: ChapterListEntry) => string;
+  renderMeta: (index: number) => string;
 }) {
   return (
     <div className="rounded-xl border p-4">
       <h3 className="text-sm font-medium">{title}</h3>
       {entries.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">{emptyLabel}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{emptyLabel}</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-2.5">
-          {entries.map((entry) => (
+        <ul className="mt-1 -mx-2">
+          {entries.map((entry, index) => (
             <li key={entry.chapter.id}>
               <Link
                 href={`/coran?sourate=${entry.chapter.id}`}
-                className="flex items-center gap-2 text-sm hover:underline"
+                className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/50"
               >
                 <span className="tabular-nums text-muted-foreground">
                   {entry.chapter.id}.
                 </span>
                 <span className="truncate">{entry.chapter.nameSimple}</span>
                 <span className="ml-auto shrink-0 tabular-nums text-xs text-muted-foreground">
-                  {renderMeta(entry)}
+                  {renderMeta(index)}
                 </span>
               </Link>
             </li>
@@ -173,7 +161,9 @@ function ChapterListCard({
   );
 }
 
-export function MemorizationDashboard({
+// Les sourates sur lesquelles revenir : à renforcer, presque terminées,
+// travaillées récemment.
+export function MemorizationShortlists({
   chapters,
   statusMap,
   recentActivity,
@@ -183,111 +173,61 @@ export function MemorizationDashboard({
   recentActivity: Record<number, string>;
 }) {
   const summaries = computeChapterMemorizationSummaries(chapters, statusMap);
-  const progress = computeQuranProgress(statusMap);
-  const breakdown = progress.global;
-  const masteredChapters = summaries.filter(
-    (s) => s.maitrise === s.chapter.versesCount,
-  ).length;
-  const globalRatio = breakdown.total > 0 ? breakdown.maitrise / breakdown.total : 0;
-
-  const approachingMastery = findApproachingMastery(summaries, LIST_SIZE);
-  const needingReinforcement = findNeedingReinforcement(summaries, LIST_SIZE);
+  const reinforce: ChapterListEntry[] = findNeedingReinforcement(summaries, LIST_SIZE);
+  const approaching = findApproachingMastery(summaries, LIST_SIZE);
   const recent = findRecentActivity(chapters, recentActivity, LIST_SIZE);
 
   return (
+    <div className="grid gap-3 md:grid-cols-3">
+      <ChapterList
+        title="À renforcer"
+        entries={reinforce}
+        emptyLabel="Rien à renforcer pour l'instant."
+        renderMeta={(i) =>
+          plural(reinforce[i].aRenforcer, "verset", "versets")
+        }
+      />
+      <ChapterList
+        title="Proches de la maîtrise"
+        entries={approaching}
+        emptyLabel="Rien pour l'instant."
+        renderMeta={(i) => `${Math.floor(approaching[i].progress * 100)} %`}
+      />
+      <ChapterList
+        title="Reprise récente"
+        entries={recent}
+        emptyLabel="Aucune activité récente."
+        renderMeta={(i) => formatRelativeDate(recent[i].updatedAt)}
+      />
+    </div>
+  );
+}
+
+// Vue d'ensemble complète, utilisée telle quelle sur la fiche élève du
+// dashboard ; /memorisation assemble les mêmes blocs dans son propre ordre.
+export function MemorizationDashboard({
+  chapters,
+  statusMap,
+  recentActivity,
+}: {
+  chapters: QuranChapter[];
+  statusMap: Record<string, MemorizationStatus>;
+  recentActivity: Record<number, string>;
+}) {
+  const progress = computeQuranProgress(statusMap);
+  return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex items-center gap-5 rounded-xl border p-5">
-          <div className="relative shrink-0">
-            <svg
-              width={96}
-              height={96}
-              className="-rotate-90"
-              role="img"
-              aria-label={`Progression globale : ${formatPercent(globalRatio)}`}
-            >
-              <circle
-                cx={48}
-                cy={48}
-                r={40}
-                strokeWidth={8}
-                className="fill-none stroke-muted"
-              />
-              <circle
-                cx={48}
-                cy={48}
-                r={40}
-                strokeWidth={8}
-                strokeDasharray={2 * Math.PI * 40}
-                strokeDashoffset={2 * Math.PI * 40 - globalRatio * 2 * Math.PI * 40}
-                strokeLinecap="round"
-                className="fill-none stroke-emerald-500 transition-[stroke-dashoffset] duration-300"
-              />
-            </svg>
-            <span className="absolute inset-0 flex items-center justify-center rotate-0 text-sm font-semibold tabular-nums">
-              {formatPercent(globalRatio)}
-            </span>
-          </div>
-          <div>
-            <p className="text-sm font-medium">Progression globale</p>
-            <p className="text-sm text-muted-foreground">
-              {masteredChapters}/{chapters.length} sourates maîtrisées
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Au prorata du nombre de mots de chaque verset.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-5 rounded-xl border p-5">
-          <StatusDonut breakdown={breakdown} />
-          <DonutLegend breakdown={breakdown} />
-        </div>
-      </div>
-
+      <MemorizationOverview
+        chapters={chapters}
+        statusMap={statusMap}
+        progress={progress}
+      />
+      <MemorizationShortlists
+        chapters={chapters}
+        statusMap={statusMap}
+        recentActivity={recentActivity}
+      />
       <JuzProgressGrid progress={progress} chapters={chapters} />
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ChapterListCard
-          title="Proches de la maîtrise"
-          entries={approachingMastery}
-          emptyLabel="Rien pour l'instant — commence une sourate pour la voir ici."
-          renderMeta={(e) => formatPercent(e.progress)}
-        />
-        <ChapterListCard
-          title="À renforcer"
-          entries={needingReinforcement}
-          emptyLabel="Rien à renforcer pour l'instant."
-          renderMeta={(e) => `${e.aRenforcer} verset${e.aRenforcer > 1 ? "s" : ""}`}
-        />
-        <div className="rounded-xl border p-4">
-          <h3 className="text-sm font-medium">Reprise récente</h3>
-          {recent.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Aucune activité récente.
-            </p>
-          ) : (
-            <ul className="mt-3 flex flex-col gap-2.5">
-              {recent.map(({ chapter, updatedAt }) => (
-                <li key={chapter.id}>
-                  <Link
-                    href={`/coran?sourate=${chapter.id}`}
-                    className="flex items-center gap-2 text-sm hover:underline"
-                  >
-                    <span className="tabular-nums text-muted-foreground">
-                      {chapter.id}.
-                    </span>
-                    <span className="truncate">{chapter.nameSimple}</span>
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                      {formatRelativeDate(updatedAt)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

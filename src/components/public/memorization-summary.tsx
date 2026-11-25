@@ -125,9 +125,11 @@ export function MemorizationSummary({
   statusMap: Record<string, MemorizationStatus>;
 }) {
   const [query, setQuery] = useState("");
+  // De An-Nas vers Al-Fatiha par défaut : la plupart mémorisent en
+  // commençant par la fin du Qur'an, leurs sourates apparaissent en premier.
   const [sort, setSort] = useState<SortState>({
     key: "chapter",
-    direction: "asc",
+    direction: "desc",
   });
 
   const summaries = useMemo(
@@ -180,7 +182,7 @@ export function MemorizationSummary({
 
   return (
     <div>
-      <div className="relative mb-3 max-w-xs">
+      <div className="relative mb-3 sm:max-w-xs">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="text"
@@ -205,20 +207,21 @@ export function MemorizationSummary({
                 sortKey="status"
                 sort={sort}
                 onSort={handleSort}
+                className="hidden sm:table-cell"
               />
               <SortableHead
-                label="Mémorisés"
+                label="Versets"
                 sortKey="memorized"
                 sort={sort}
                 onSort={handleSort}
                 className="text-right"
               />
               <SortableHead
-                label="Progression"
+                label="%"
                 sortKey="progress"
                 sort={sort}
                 onSort={handleSort}
-                className="w-40"
+                className="w-24 sm:w-40"
               />
             </TableRow>
           </TableHeader>
@@ -255,7 +258,7 @@ export function MemorizationSummary({
                       )}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <StatusBadge status={status} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">

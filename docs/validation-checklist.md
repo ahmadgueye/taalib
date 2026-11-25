@@ -152,6 +152,11 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] Marquer un verset « à renforcer » → sa sourate apparaît dans la liste
       « À renforcer » de `/memorisation` ; plus de cloche dans le header ni de
       page `/memorisation/revision` (404)
+- [ ] `/memorisation` sur téléphone (375 px) : sans défilement horizontal ;
+      onglets Aperçu (pourcentage et barre, remarques, listes courtes), Juz
+      et Sourates ; l'URL suit l'onglet (`?onglet=juz`) et un rechargement
+      le garde ; une part minuscule (1 verset à
+      renforcer) reste un trait fin dans la barre
 - [ ] `/memorisation` : grille Juz et hizb du juz 30 au juz 1 ; marquer
       tout un juz « Maîtrisé » → coche et compteur « juz terminés » ; une
       carte renvoie au début du juz dans le lecteur ; même grille sur la
