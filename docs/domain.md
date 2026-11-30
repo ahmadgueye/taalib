@@ -507,7 +507,7 @@ sur l'API externe Quran Foundation).
 - **Réglages sur mobile** — sous `md`, la barre collée en haut ne garde que
   le bouton de navigation et un bouton « Réglages de lecture » : affichage,
   taille du texte, tajwid (avec sa légende), progression de mémorisation
-  avec « Gérer mon parcours », et mode Zen passent dans un tiroir ouvert
+  avec « Voir mon parcours », et mode Zen passent dans un tiroir ouvert
   par le bas (`quran-reader-settings.tsx`). La progression reste visible
   sous la barre en un simple trait. Sur desktop, la barre est inchangée.
 - **Mode Zen** — bascule plein écran (`ZenDialog`, `@base-ui/react/dialog`)
@@ -536,7 +536,11 @@ avant ce changement par les élèves sont conservés comme point de départ.
   qui suit la sourate affichée. On y touche un premier puis un dernier
   verset sur la carte des versets pour choisir une plage, puis on applique
   un statut (`setVersesStatus`, un seul upsert pour toute la plage). La fiche
-  élève du dashboard a un lien « Marquer une récitation » vers ce mode.
+  élève du dashboard a un lien « Marquer une récitation » vers ce mode ;
+  en retour, à côté de la barre de progression du lecteur, « Fiche de
+  l'élève » ramène à cette fiche (sa classe en cours, sinon la dernière
+  terminée ; pas de lien s'il n'a jamais eu de classe) au lieu de
+  « Voir mon parcours ».
 - **Remarques de récitation** — table `recitation_remarks`. Une remarque vise
   la sourate entière, une plage de versets, un verset, ou un **mot précis**
   (toucher un mot dans le lecteur en mode marquage). Une remarque sur un mot

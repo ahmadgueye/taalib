@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import type { MemorizationProgressLink } from "@/components/public/memorization-progress-bar";
 import {
   QuranReader,
   type QuranReaderMarking,
@@ -90,6 +91,7 @@ export function RecitationMarker({
   initialStatus,
   initialRemarks,
   chapters,
+  progressLink,
   ...readerProps
 }: {
   student: RecitationStudent;
@@ -97,6 +99,7 @@ export function RecitationMarker({
   initialStatus: Record<string, MemorizationStatus>;
   initialRemarks: RecitationRemark[];
   chapters: QuranChapter[];
+  progressLink: MemorizationProgressLink;
   initialPage: number;
   initialChapterId: number;
   initialVerseNumber: number;
@@ -420,6 +423,7 @@ export function RecitationMarker({
         remarks={remarks}
         marking={marking}
         toolbarExtra={toolbarExtra}
+        progressLink={progressLink}
       />
 
       {isClient &&

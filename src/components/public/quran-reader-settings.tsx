@@ -3,7 +3,10 @@
 import type { ReactNode } from "react";
 import { Maximize2, SlidersHorizontal } from "lucide-react";
 
-import { MemorizationProgressBar } from "@/components/public/memorization-progress-bar";
+import {
+  MemorizationProgressBar,
+  type MemorizationProgressLink,
+} from "@/components/public/memorization-progress-bar";
 import { TajweedLegendItems } from "@/components/public/tajweed-legend";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,6 +55,7 @@ export function QuranReaderSettings({
     chapterId: number;
     statusMap: Record<string, MemorizationStatus>;
     totalVerses: number;
+    link: MemorizationProgressLink;
   };
 }) {
   return (

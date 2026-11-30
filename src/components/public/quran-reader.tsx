@@ -19,7 +19,11 @@ import {
   Plus,
 } from "lucide-react";
 
-import { MemorizationProgressBar } from "@/components/public/memorization-progress-bar";
+import {
+  DEFAULT_PROGRESS_LINK,
+  MemorizationProgressBar,
+  type MemorizationProgressLink,
+} from "@/components/public/memorization-progress-bar";
 import { QuranNavigator } from "@/components/public/quran-navigator";
 import { QuranReaderSettings } from "@/components/public/quran-reader-settings";
 import {
@@ -574,6 +578,7 @@ export function QuranReader({
   hasExplicitPosition,
   marking,
   toolbarExtra,
+  progressLink = DEFAULT_PROGRESS_LINK,
 }: {
   chapters: QuranChapter[];
   initialPage: number;
@@ -588,6 +593,8 @@ export function QuranReader({
   marking?: QuranReaderMarking;
   // Contenu ajouté dans la barre d'outils (bouton de marquage côté admin).
   toolbarExtra?: React.ReactNode;
+  // Lien à côté de la barre de progression de la sourate.
+  progressLink?: MemorizationProgressLink;
 }) {
   const chaptersById = useMemo(
     () => new Map(chapters.map((c) => [c.id, c])),
@@ -1382,6 +1389,7 @@ export function QuranReader({
                           chapterId: selectedChapterId,
                           statusMap,
                           totalVerses: selectedChapter.versesCount,
+                          link: progressLink,
                         }
                       : undefined
                   }
@@ -1431,6 +1439,7 @@ export function QuranReader({
                   chapterId={selectedChapterId}
                   statusMap={statusMap}
                   totalVerses={selectedChapter.versesCount}
+                  link={progressLink}
                   className="hidden md:flex"
                 />
                 <MemorizationProgressBar

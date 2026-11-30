@@ -148,7 +148,9 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
       marquer réglée puis rouvrir ; côté élève, `/memorisation` les liste par
       sourate et par verset, les réglées repliées en bas
 - [ ] Fiche élève du dashboard : « Marquer une récitation » ouvre le mode
-      marquage pour cet élève
+      marquage pour cet élève ; dans ce mode, « Fiche de l'élève » (à côté
+      de la barre de progression) y ramène, et aucun lien vers le parcours
+      de l'admin n'apparaît
 - [ ] Marquer un verset « à renforcer » → sa sourate apparaît dans la liste
       « À renforcer » de `/memorisation` ; plus de cloche dans le header ni de
       page `/memorisation/revision` (404)
@@ -313,7 +315,7 @@ Passer le compte en `contributor` puis `admin` dans Studio
 - [ ] Passe étroite ≈ 400 px : menu, tab bar, lecteur Coran, quiz utilisables
 - [ ] `/coran` sur mobile : la barre du haut tient sur une ligne ; le bouton
       Réglages ouvre un tiroir (affichage, taille, tajwid et sa légende,
-      progression et « Gérer mon parcours » si connecté, mode Zen)
+      progression et « Voir mon parcours » si connecté, mode Zen)
 - [ ] `/coran` : le bouton « sourate · verset » ouvre le tiroir de
       navigation (à gauche sur desktop, en bas sur mobile) ; recherche par
       nom, numéro ou en arabe ; choisir un verset y mène et ferme le tiroir ;

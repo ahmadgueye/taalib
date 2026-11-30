@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { profiles, recitationRemarks } from "@/lib/db/schema";
+import { classMembers, profiles, recitationRemarks } from "@/lib/db/schema";
 import {
   compareRemarks,
   type RecitationRemark,
@@ -83,4 +83,18 @@ export async function getRecitationStudent(
     .where(and(eq(profiles.id, userId), eq(profiles.role, "viewer")))
     .limit(1);
   return row ? { id: row.id, email: row.email, name: studentName(row) } : null;
+}
+
+// Classe de l'élève dont la fiche (dashboard) suit sa mémorisation : sa classe
+// en cours, sinon la plus récente qu'il a terminée ; null s'il n'en a aucune.
+export async function getRecitationStudentClassId(
+  userId: string
+): Promise<string | null> {
+  const [row] = await db
+    .select({ classId: classMembers.classId })
+    .from(classMembers)
+    .where(eq(classMembers.userId, userId))
+    .orderBy(sql`${classMembers.leftAt} is not null`, desc(classMembers.joinedAt))
+    .limit(1);
+  return row?.classId ?? null;
 }

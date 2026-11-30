@@ -7,6 +7,7 @@ import { getCurrentProfile } from "@/lib/auth/get-session";
 import { getMemorizationStatus } from "@/lib/db/queries/quran-memorization";
 import {
   getRecitationStudent,
+  getRecitationStudentClassId,
   getRecitationStudents,
   getRemarksForUser,
 } from "@/lib/db/queries/recitation-remarks";
@@ -41,11 +42,13 @@ export default async function CoranPage({ searchParams }: Props) {
       : null;
   const subjectId = student?.id ?? profile?.id ?? null;
 
-  const [memorizationStatus, remarks, students] = await Promise.all([
-    getMemorizationStatus(subjectId),
-    getRemarksForUser(subjectId),
-    isAdmin ? getRecitationStudents() : Promise.resolve([]),
-  ]);
+  const [memorizationStatus, remarks, students, studentClassId] =
+    await Promise.all([
+      getMemorizationStatus(subjectId),
+      getRemarksForUser(subjectId),
+      isAdmin ? getRecitationStudents() : Promise.resolve([]),
+      student ? getRecitationStudentClassId(student.id) : null,
+    ]);
 
   const requestedChapterId = Number(params.sourate);
   const chapter =
@@ -85,6 +88,17 @@ export default async function CoranPage({ searchParams }: Props) {
           students={students}
           initialStatus={memorizationStatus}
           initialRemarks={remarks}
+          // Le suivi de l'élève est sur sa fiche (dashboard), rangée sous sa
+          // classe : sans classe, pas de lien plutôt qu'un lien vers le
+          // parcours de l'admin.
+          progressLink={
+            studentClassId
+              ? {
+                  href: `/dashboard/classes/${studentClassId}/etudiants/${student.id}`,
+                  label: "Fiche de l'élève",
+                }
+              : null
+          }
         />
       ) : (
         <QuranReader
