@@ -84,6 +84,7 @@ simulés.
 | `lib/actions/progress.test.ts` | Seule une ressource publiée est complétable, pour l'utilisateur connecté |
 | `lib/actions/recitation.test.ts` | Suivi tenu par l'admin : refus d'un non-admin, plages invalides ou hors sourate, upsert d'une plage en une requête, effacement, remarque vide ou versets incohérents refusés, remarque sur un mot qui passe le verset « à renforcer », remarque réglée puis rouverte |
 | `lib/quran/sections.test.ts` | Structure générée (6 236 versets, 77 429 mots, 60 hizb sans trou), limites connues (juz 2 en 2:142, juz 30 en 78:1, hizb 60 en 87:1), progression au mot près, sourate à cheval sur deux hizb, juz terminé seulement à 100 % de versets maîtrisés, juz en cours |
+| `lib/quran/quran-map.test.ts` | Carte du Qur'an : versets voisins de même statut fusionnés (y compris d'une sourate à l'autre), pas de fusion par-dessus un verset non suivi, 114:6 tout au bout, les 30 juz bout à bout |
 | `lib/quran/verse-page.test.ts` | Table des débuts de page complète (604, dans l'ordre de lecture), page d'un verset aux limites de page, Ash-Sharh qui déborde sur la page suivante |
 | `lib/quran/chapter-search.test.ts` | Recherche de sourate du lecteur : numéro en préfixe, nom sans casse/accents/tirets, arabe avec ou sans tashkeel |
 | `lib/actions/quiz-questions.schema.test.ts` | Validation du formulaire de questions |

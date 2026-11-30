@@ -11,6 +11,19 @@ import {
 import type { QuranChapter } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 
+// Lien vers le lecteur ; `readerQuery` (ex. "eleve=<id>") ouvre le mode
+// marquage d'un élève depuis le dashboard au lieu du lecteur de l'admin.
+export function readerHref(
+  chapterId: number,
+  verse?: number | null,
+  readerQuery?: string,
+): string {
+  const params = new URLSearchParams(readerQuery);
+  params.set("sourate", String(chapterId));
+  if (verse) params.set("verset", String(verse));
+  return `/coran?${params}`;
+}
+
 export function formatSectionPercent(progress: WordProgressBreakdown): string {
   const percent = sectionPercent(progress);
   if (percent > 0 && percent < 1) return "< 1 %";
@@ -55,7 +68,7 @@ function JuzCard({
   return (
     <li>
       <Link
-        href={`/coran?sourate=${juz.start[0]}&verset=${juz.start[1]}`}
+        href={readerHref(juz.start[0], juz.start[1])}
         className={cn(
           "flex h-full flex-col gap-2 rounded-lg border p-2.5 transition-colors hover:bg-muted/50 sm:p-3",
           juz.complete && "border-emerald-500/40 bg-emerald-500/5",

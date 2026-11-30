@@ -558,8 +558,9 @@ avant ce changement par les élèves sont conservés comme point de départ.
   onglets (`memorization-tabs.tsx`, l'onglet ouvert suit `?onglet=juz` ou
   `?onglet=sourates`, comme sur `/compte`). **Aperçu**, ouvert par défaut,
   regroupe les blocs 1 à 3 ; **Juz** le bloc 4 ; **Sourates** le bloc 5 :
-  1. le pourcentage du Qur'an maîtrisé, avec **une seule barre** par statut
-     et le nombre de versets de chaque statut (`MemorizationOverview`) ;
+  1. le pourcentage du Qur'an maîtrisé avec la **carte du Qur'an** et le
+     nombre de versets de chaque statut (`MemorizationOverview`), suivi de
+     la même carte zoomée sur le **juz en cours** (voir plus bas) ;
   2. le panneau **Remarques de récitation** (`recitation-remarks-panel.tsx` :
      classées par sourate puis par verset, les réglées repliées en bas,
      chacune renvoie au verset dans le lecteur) ;
@@ -572,8 +573,24 @@ avant ce changement par les élèves sont conservés comme point de départ.
      sourate, statut, versets maîtrisés ou pourcentage ; la colonne Statut
      est masquée sur téléphone.
 
-  La fiche élève du dashboard reprend les blocs 1, 3 et 4
-  (`MemorizationDashboard`). Pas d'anneau ni de donut : avec des bouts
+  **Carte du Qur'an** (`quran-map-bar.tsx`, calcul dans
+  `lib/quran/quran-map.ts`) : une seule barre lue de droite à gauche comme
+  le mushaf, Al-Fatiha à droite et An-Nas à gauche, où chaque verset occupe
+  sa place au prorata de ses mots, coloré selon son statut. Des traits fins
+  séparent les 30 juz, numérotés dessous (seulement 1, 5, 10… 30 sur
+  téléphone) ; survoler un juz donne son pourcentage, cliquer ouvre le
+  lecteur à son début. Une plage d'un seul verset fait au moins 2 px, et
+  « à renforcer » est dessiné par-dessus. **Juz en cours** (`JuzMapCard`) :
+  la même barre limitée au juz du dernier verset marqué (`currentJuz`, juz
+  30 par défaut, comme la carte de `/compte`), découpée par sourate (numéro
+  sous la barre quand elle a la place, nom au survol, clic vers son premier
+  verset du juz), avec un trait plus marqué entre les deux hizb : un
+  objectif proche qui avance à chaque récitation.
+
+  La fiche élève du dashboard reprend les blocs 1 et 3 dans sa colonne
+  Mémorisation (`student-memorization-column.tsx`), sans la grille des juz,
+  que les deux cartes remplacent ; leurs liens y ouvrent le lecteur en mode
+  marquage pour l'élève. Pas d'anneau ni de donut : avec des bouts
   arrondis, une part minuscule y prenait la taille d'un point épais. `memorization-progress-bar.tsx` affiche une frise
   verset-par-verset (une cellule = un verset) réutilisée dans le lecteur et
   sur cette page.
@@ -697,15 +714,21 @@ elle qui détermine ce qu'un étudiant voit, voir
     `/dashboard/classes/[id]/etudiants/[userId]` (`notFound()` si l'étudiant
     n'est pas membre de la classe, actif ou ancien) : ses coordonnées
     (téléphone au format international, date de naissance avec l'âge,
-    adresse), les mêmes chiffres en
-    cartes, puis chaque cours avec ce que l'étudiant voit de la classe
-    (leçons lues avec leur date ou « à lire », quiz avec le meilleur score et
-    le nombre de tentatives ou « pas tenté » ; pour un quiz limité, « 2/2
-    tentatives », en rouge avec « Accorder une tentative »
-    (`grant-attempt-button.tsx`) s'il est raté et sans tentative restante),
-    et sa mémorisation : le
-    tableau de bord de `/memorisation` (`memorization-dashboard.tsx`) et une
-    barre par sourate suivie (maîtrisés / à renforcer).
+    adresse), « Marquer une récitation » en haut, les mêmes chiffres en
+    cartes, puis un bloc **À traiter** qui n'apparaît que s'il y a quelque
+    chose à faire : quiz bloqués (raté, sans tentative restante) avec
+    « Accorder une tentative » (`grant-attempt-button.tsx`), inactivité,
+    versets à renforcer et remarques ouvertes. Pensée pour faire le point
+    d'un coup d'œil sur ordinateur, la suite tient sur deux colonnes
+    (empilées sur un écran étroit) :
+    - **Cours** : un bloc par cours, ouvert par défaut et repliable, avec
+      son résumé (leçons lues, quiz réussis, en rouge si un quiz est raté,
+      coche quand tout est fait). Déplié : ce que l'étudiant voit de la
+      classe (leçons lues avec leur date ou « à lire », quiz avec le meilleur
+      score et le nombre de tentatives ou « pas tenté »).
+    - **Mémorisation** : aperçu avec la carte du Qur'an, carte du juz en
+      cours, remarques ouvertes et listes courtes ; chaque lien ouvre le lecteur en mode marquage pour cet
+      élève (`/coran?eleve=…&sourate=…`).
 - **Rejoindre** — `/rejoindre` (saisie du code, aussi deuxième étape de
   l'inscription avec `?bienvenue=1`) et `/rejoindre/[code]`. Le
   code est normalisé (majuscules, sans espaces ni tirets). Un visiteur non

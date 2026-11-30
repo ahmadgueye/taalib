@@ -5,6 +5,7 @@ import type { MemorizationTab } from "@/components/public/memorization-tabs";
 import { MemorizationWorkspace } from "@/components/public/memorization-workspace";
 import { getCurrentProfile } from "@/lib/auth/get-session";
 import {
+  getLastMarkedVerse,
   getMemorizationStatus,
   getRecentChapterActivity,
 } from "@/lib/db/queries/quran-memorization";
@@ -27,12 +28,14 @@ export default async function MemorisationPage({
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login?next=/memorisation");
 
-  const [chapters, statusMap, recentActivity, remarks] = await Promise.all([
-    getChapters(),
-    getMemorizationStatus(profile.id),
-    getRecentChapterActivity(profile.id),
-    getRemarksForUser(profile.id),
-  ]);
+  const [chapters, statusMap, recentActivity, remarks, lastVerse] =
+    await Promise.all([
+      getChapters(),
+      getMemorizationStatus(profile.id),
+      getRecentChapterActivity(profile.id),
+      getRemarksForUser(profile.id),
+      getLastMarkedVerse(profile.id),
+    ]);
 
   return (
     <div className="animate-in fade-in duration-300">
@@ -49,6 +52,7 @@ export default async function MemorisationPage({
           statusMap={statusMap}
           recentActivity={recentActivity}
           remarks={remarks}
+          lastVerseKey={lastVerse?.verseKey ?? null}
           defaultTab={defaultTab}
         />
       </div>

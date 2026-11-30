@@ -159,10 +159,15 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
       et Sourates ; l'URL suit l'onglet (`?onglet=juz`) et un rechargement
       le garde ; une part minuscule (1 verset à
       renforcer) reste un trait fin dans la barre
+- [ ] `/memorisation`, Aperçu : carte du Qur'an sous le pourcentage
+      (Al-Fatiha à droite, An-Nas à gauche), puis « Juz N en cours » : le
+      juz du dernier verset marqué (juz 30 sans marquage), découpé par
+      sourate avec un trait entre ses deux hizb ; marquer un verset de ce
+      juz le colore à sa place ; une sourate ou un juz ouvre le lecteur
 - [ ] `/memorisation` : grille Juz et hizb du juz 30 au juz 1 ; marquer
       tout un juz « Maîtrisé » → coche et compteur « juz terminés » ; une
-      carte renvoie au début du juz dans le lecteur ; même grille sur la
-      fiche élève du dashboard
+      carte renvoie au début du juz dans le lecteur ; la fiche élève du
+      dashboard montre la carte du Qur'an à la place
 - [ ] Rafraîchir la page : tout est conservé
 
 ## 4. Contributeur / administrateur
@@ -290,12 +295,24 @@ Passer le compte en `contributor` puis `admin` dans Studio
       `/memorisation` ; « Jamais » ou plus de 7 jours sans activité → en
       orange avec ⚠ ; tri par colonne ; anciens élèves repliés, affichables ;
       un quiz limité raté sans tentative restante → « 1 bloqué » en rouge
-- [ ] Cliquer un nom → détail de l'étudiant : mêmes chiffres, leçons lues
-      (avec la date) ou « à lire », quiz avec meilleur score ou « pas
-      tenté », mémorisation (tableau de bord et barre par sourate) ; lien
-      retour vers la classe ; un étudiant d'une autre classe → 404 ; un quiz
-      bloqué affiche « 2/2 tentatives » en rouge et « Accorder une
-      tentative », qui le débloque (le « bloqué » disparaît du Suivi)
+- [ ] Cliquer un nom → détail de l'étudiant : mêmes chiffres ; sur
+      ordinateur, Cours à gauche et Mémorisation à droite ; chaque cours est
+      ouvert par défaut avec son résumé (leçons, quiz) et se replie au clic ;
+      leçons lues (avec la date) ou « à lire », quiz avec meilleur score ou
+      « pas tenté » ;
+      lien retour vers la classe ; un étudiant d'une autre classe → 404
+- [ ] Bloc « À traiter » absent quand tout va bien ; un quiz bloqué y
+      apparaît avec « Accorder une tentative », qui le débloque (le
+      « bloqué » disparaît du Suivi), et son cours affiche
+      « 2/2 tentatives » en rouge ; versets à renforcer, remarques ouvertes
+      et inactivité y sont aussi signalés
+- [ ] Colonne Mémorisation : carte du Qur'an (Al-Fatiha à droite, An-Nas à
+      gauche ; marquer 1:1–1:7 colore l'extrémité droite, 114:1–114:6
+      l'extrémité gauche ; un verset à renforcer reste visible en rouge),
+      carte du juz en cours, remarques ouvertes et listes courtes ; un lien
+      (juz ou sourate des cartes,
+      remarque, sourate) ouvre `/coran?eleve=…` sur le bon verset, en mode
+      marquage pour cet élève
 - [ ] `/rejoindre/[code]` déconnecté → « Se connecter », puis retour sur la
       page après connexion ; « Rejoindre la classe » → « Tu fais partie de
       cette classe » ; code saisi en minuscules ou avec tiret accepté sur
