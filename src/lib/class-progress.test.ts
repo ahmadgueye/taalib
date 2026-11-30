@@ -129,7 +129,7 @@ describe("buildClassProgress", () => {
     expect(none.quran).toEqual({ percent: 0, aRenforcer: 0 });
   });
 
-  it("takes the latest of lessons, quizzes and memorization as last activity", () => {
+  it("takes the latest of lessons and quizzes as last activity", () => {
     const [row] = buildClassProgress(
       input({
         completions: [{ userId: "u1", ressourceId: "autre", completedAt: day(3) }],
@@ -143,6 +143,26 @@ describe("buildClassProgress", () => {
     );
     expect(row.lastActivityAt).toEqual(day(8));
     expect(buildClassProgress(input())[0].lastActivityAt).toBeNull();
+  });
+
+  it("ignores memorization marked by the admin for last activity", () => {
+    const [row] = buildClassProgress(
+      input({
+        completions: [{ userId: "u1", ressourceId: "autre", completedAt: day(3) }],
+        memorization: [
+          { userId: "u1", verseKey: "1:1", status: "maitrise", updatedAt: day(9) },
+        ],
+      })
+    );
+    expect(row.lastActivityAt).toEqual(day(3));
+    const [onlyMarked] = buildClassProgress(
+      input({
+        memorization: [
+          { userId: "u1", verseKey: "1:1", status: "maitrise", updatedAt: day(9) },
+        ],
+      })
+    );
+    expect(onlyMarked.lastActivityAt).toBeNull();
   });
 });
 
