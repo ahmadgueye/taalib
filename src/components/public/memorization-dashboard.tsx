@@ -169,19 +169,18 @@ function ChapterList({
 }
 
 // Les sourates sur lesquelles revenir : à renforcer, presque terminées,
-// travaillées récemment. `readerQuery` : voir readerHref.
+// travaillées récemment, une carte par ligne pour que les noms ne soient
+// jamais coupés. `readerQuery` : voir readerHref.
 export function MemorizationShortlists({
   chapters,
   statusMap,
   recentActivity,
   readerQuery,
-  className = "md:grid-cols-3",
 }: {
   chapters: QuranChapter[];
   statusMap: Record<string, MemorizationStatus>;
   recentActivity: Record<number, string>;
   readerQuery?: string;
-  className?: string;
 }) {
   const summaries = computeChapterMemorizationSummaries(chapters, statusMap);
   const reinforce: ChapterListEntry[] = findNeedingReinforcement(summaries, LIST_SIZE);
@@ -189,7 +188,7 @@ export function MemorizationShortlists({
   const recent = findRecentActivity(chapters, recentActivity, LIST_SIZE);
 
   return (
-    <div className={cn("grid gap-3", className)}>
+    <div className="flex flex-col gap-3">
       <ChapterList
         title="À renforcer"
         readerQuery={readerQuery}

@@ -562,10 +562,14 @@ avant ce changement par les élèves sont conservés comme point de départ.
      nombre de versets de chaque statut (`MemorizationOverview`), suivi de
      la même carte zoomée sur le **juz en cours** (voir plus bas) ;
   2. le panneau **Remarques de récitation** (`recitation-remarks-panel.tsx` :
-     classées par sourate puis par verset, les réglées repliées en bas,
-     chacune renvoie au verset dans le lecteur) ;
+     regroupées par sourate, nom de la sourate une seule fois, puis pour
+     chaque remarque le passage visé en étiquette cliquable vers le lecteur,
+     la date courte et le texte, avec un filet rouge à gauche ; les réglées,
+     filet gris, repliées en bas). Même mise en forme pour les remarques
+     ouvertes de la fiche élève (`remark-groups.tsx`) ;
   3. trois courtes listes de sourates : à renforcer, proches de la
-     maîtrise, reprise récente (`MemorizationShortlists`) ;
+     maîtrise, reprise récente (`MemorizationShortlists`), une carte par
+     ligne ;
   4. la grille **Juz et hizb** (trois juz par ligne sur téléphone) ;
   5. toutes les sourates (`memorization-summary.tsx`), de la sourate 114
      à la sourate 1 par défaut (on mémorise souvent en partant de la fin,

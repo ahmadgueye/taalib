@@ -265,26 +265,28 @@ export default async function ClassStudentPage({ params }: Props) {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <Card key={s.label} size="sm">
+          <Card key={s.label}>
             <CardHeader>
               <CardDescription>{s.label}</CardDescription>
               <CardTitle
                 className={cn(
-                  "flex items-center gap-2 font-heading text-2xl",
+                  "flex items-baseline gap-2 font-heading text-2xl",
                   s.warning && "text-amber-600"
                 )}
               >
                 {s.value}
+                {s.hint && (
+                  <span className="font-sans text-xs font-normal text-muted-foreground">
+                    {s.hint}
+                  </span>
+                )}
                 {s.warning && (
                   <TriangleAlert
-                    className="size-5"
+                    className="size-5 self-center"
                     aria-label={`Aucune activité depuis plus de ${INACTIVE_AFTER_DAYS} jours`}
                   />
                 )}
               </CardTitle>
-              {s.hint && (
-                <p className="text-xs text-muted-foreground">{s.hint}</p>
-              )}
             </CardHeader>
           </Card>
         ))}

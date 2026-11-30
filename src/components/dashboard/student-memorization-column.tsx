@@ -1,23 +1,17 @@
-import Link from "next/link";
 import { MessageSquareText } from "lucide-react";
 
-import { readerHref } from "@/components/public/juz-progress-grid";
 import {
   MemorizationOverview,
   MemorizationShortlists,
 } from "@/components/public/memorization-dashboard";
 import { JuzMapCard, QuranMapBar } from "@/components/public/quran-map-bar";
+import { RemarkGroups } from "@/components/public/remark-groups";
 import type { MemorizationStatus } from "@/lib/db/schema";
-import {
-  remarkVerseLabel,
-  type RecitationRemark,
-} from "@/lib/quran/recitation-remarks";
+import type { RecitationRemark } from "@/lib/quran/recitation-remarks";
 import { currentJuz, type QuranProgress } from "@/lib/quran/sections";
 import type { QuranChapter } from "@/lib/quran/types";
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
-
-// Remarques encore ouvertes, en une liste courte : le détail (modifier,
+// Remarques encore ouvertes, regroupées par sourate : le détail (modifier,
 // régler) se fait dans le lecteur en mode marquage.
 function OpenRemarks({
   remarks,
@@ -28,7 +22,6 @@ function OpenRemarks({
   chapters: QuranChapter[];
   readerQuery: string;
 }) {
-  const chaptersById = new Map(chapters.map((c) => [c.id, c]));
   const open = remarks.filter((r) => r.resolvedAt === null);
   const resolvedCount = remarks.length - open.length;
 
@@ -45,24 +38,9 @@ function OpenRemarks({
           {resolvedCount > 0 && ` · ${resolvedCount} réglée${resolvedCount > 1 ? "s" : ""}`}.
         </p>
       ) : (
-        <ul className="mt-2 divide-y">
-          {open.map((remark) => (
-            <li key={remark.id} className="py-2 text-sm">
-              <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                <Link
-                  href={readerHref(remark.chapterId, remark.verseStart, readerQuery)}
-                  className="font-medium text-foreground hover:underline"
-                >
-                  {remark.chapterId}. {chaptersById.get(remark.chapterId)?.nameSimple ?? "Sourate"}
-                  {" · "}
-                  {remarkVerseLabel(remark)}
-                </Link>
-                <span>{dateFormat.format(new Date(remark.createdAt))}</span>
-              </p>
-              <p className="mt-0.5 line-clamp-2 whitespace-pre-line">{remark.body}</p>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3">
+          <RemarkGroups remarks={open} chapters={chapters} readerQuery={readerQuery} />
+        </div>
       )}
     </section>
   );
@@ -120,7 +98,6 @@ export function StudentMemorizationColumn({
         statusMap={statusMap}
         recentActivity={recentActivity}
         readerQuery={readerQuery}
-        className="sm:grid-cols-3"
       />
     </div>
   );

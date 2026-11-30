@@ -151,7 +151,8 @@ Règles implicites à connaître :
   courtes, `juz-progress-grid.tsx` = grille des 30 juz et de leurs hizb,
   `memorization-summary.tsx` = liste des 114 sourates et
   `memorization-progress-bar.tsx` = frise verset par verset,
-  `recitation-remarks-panel.tsx` = remarques de récitation de l'élève, voir
+  `recitation-remarks-panel.tsx` = remarques de récitation de l'élève
+  (mise en forme partagée avec la fiche élève dans `remark-groups.tsx`), voir
   [`domain.md`](./domain.md#lecteur-du-coran) ; la fiche élève du dashboard
   réutilise ces blocs dans `dashboard/student-memorization-column.tsx`,
   avec la carte du Qur'an `quran-map-bar.tsx`),
