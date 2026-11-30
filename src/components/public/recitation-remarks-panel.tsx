@@ -1,76 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ChevronDown, MessageSquareText } from "lucide-react";
 
+import { RemarkGroups } from "@/components/public/remark-groups";
 import { Card } from "@/components/ui/card";
 import type { QuranChapter } from "@/lib/quran/types";
-import {
-  remarkVerseLabel,
-  type RecitationRemark,
-} from "@/lib/quran/recitation-remarks";
+import type { RecitationRemark } from "@/lib/quran/recitation-remarks";
 import { cn } from "@/lib/utils";
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("fr-FR", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function groupByChapter(remarks: RecitationRemark[]) {
-  const groups = new Map<number, RecitationRemark[]>();
-  for (const remark of remarks) {
-    const list = groups.get(remark.chapterId);
-    if (list) list.push(remark);
-    else groups.set(remark.chapterId, [remark]);
-  }
-  return [...groups.entries()];
-}
-
-function RemarkGroups({
-  remarks,
-  chaptersById,
-}: {
-  remarks: RecitationRemark[];
-  chaptersById: Map<number, QuranChapter>;
-}) {
-  return (
-    <div className="space-y-5">
-      {groupByChapter(remarks).map(([chapterId, list]) => {
-        const chapter = chaptersById.get(chapterId);
-        return (
-          <section key={chapterId}>
-            <h3 className="text-sm font-medium">
-              {chapterId}. {chapter?.nameSimple ?? "Sourate"}
-            </h3>
-            <ul className="mt-2 divide-y rounded-lg ring-1 ring-foreground/10">
-              {list.map((remark) => (
-                <li key={remark.id} className="space-y-1 px-3 py-2.5">
-                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <Link
-                      href={`/coran?sourate=${chapterId}${remark.verseStart ? `&verset=${remark.verseStart}` : ""}`}
-                      className="font-medium text-foreground hover:underline"
-                    >
-                      {remarkVerseLabel(remark)}
-                    </Link>
-                    <span>{formatDate(remark.createdAt)}</span>
-                    {remark.resolvedAt && (
-                      <span>· réglée le {formatDate(remark.resolvedAt)}</span>
-                    )}
-                  </p>
-                  <p className="text-sm whitespace-pre-line">{remark.body}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
 
 // Les remarques laissées après les récitations, classées par sourate puis
 // par verset : d'abord celles à travailler, les réglées repliées en bas.
@@ -82,7 +19,6 @@ export function RecitationRemarksPanel({
   chapters: QuranChapter[];
 }) {
   const [showResolved, setShowResolved] = useState(false);
-  const chaptersById = new Map(chapters.map((c) => [c.id, c]));
   const open = remarks.filter((r) => r.resolvedAt === null);
   const resolved = remarks.filter((r) => r.resolvedAt !== null);
 
@@ -105,7 +41,7 @@ export function RecitationRemarksPanel({
           Rien à retravailler pour le moment.
         </p>
       ) : (
-        <RemarkGroups remarks={open} chaptersById={chaptersById} />
+        <RemarkGroups remarks={open} chapters={chapters} />
       )}
 
       {resolved.length > 0 && (
@@ -123,7 +59,7 @@ export function RecitationRemarksPanel({
           </button>
           {showResolved && (
             <div className="mt-3 opacity-80">
-              <RemarkGroups remarks={resolved} chaptersById={chaptersById} />
+              <RemarkGroups remarks={resolved} chapters={chapters} resolved />
             </div>
           )}
         </div>
