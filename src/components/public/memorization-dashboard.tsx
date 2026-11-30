@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
-import { JuzProgressGrid } from "@/components/public/juz-progress-grid";
+import { readerHref } from "@/components/public/juz-progress-grid";
 import type { MemorizationStatus } from "@/lib/db/schema";
 import {
   computeChapterMemorizationSummaries,
@@ -11,7 +12,6 @@ import {
   type ChapterListEntry,
 } from "@/lib/quran/memorization";
 import {
-  computeQuranProgress,
   sectionPercent,
   type QuranProgress,
 } from "@/lib/quran/sections";
@@ -42,15 +42,18 @@ function plural(n: number, singular: string, pluralForm: string) {
 
 // Pourcentage du Qur'an maîtrisé et une seule barre par statut (au prorata
 // des mots) : une barre droite garde les proportions, là où un anneau avec
-// des bouts arrondis gonflait les toutes petites parts.
+// des bouts arrondis gonflait les toutes petites parts. `bar` remplace
+// cette barre (la fiche élève y met la carte du Qur'an, QuranMapBar).
 export function MemorizationOverview({
   chapters,
   statusMap,
   progress,
+  bar,
 }: {
   chapters: QuranChapter[];
   statusMap: Record<string, MemorizationStatus>;
   progress: QuranProgress;
+  bar?: ReactNode;
 }) {
   const { global } = progress;
   const statuses = Object.values(statusMap);
@@ -90,21 +93,23 @@ export function MemorizationOverview({
         </p>
         <p className="text-sm text-muted-foreground">du Qur&apos;an maîtrisé</p>
       </div>
-      <div
-        role="img"
-        aria-label={`Répartition : ${segments.map((s) => s.label).join(", ")}`}
-        className="flex h-2.5 overflow-hidden rounded-full bg-muted"
-      >
-        {segments.map((segment) =>
-          segment.words > 0 ? (
-            <div
-              key={segment.key}
-              className={cn("min-w-0.5", segment.solid)}
-              style={{ width: `${(segment.words / global.total) * 100}%` }}
-            />
-          ) : null,
-        )}
-      </div>
+      {bar ?? (
+        <div
+          role="img"
+          aria-label={`Répartition : ${segments.map((s) => s.label).join(", ")}`}
+          className="flex h-2.5 overflow-hidden rounded-full bg-muted"
+        >
+          {segments.map((segment) =>
+            segment.words > 0 ? (
+              <div
+                key={segment.key}
+                className={cn("min-w-0.5", segment.solid)}
+                style={{ width: `${(segment.words / global.total) * 100}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {segments.map((segment) => (
           <li key={segment.key} className="flex items-center gap-1.5">
@@ -126,11 +131,13 @@ function ChapterList({
   entries,
   emptyLabel,
   renderMeta,
+  readerQuery,
 }: {
   title: string;
   entries: { chapter: QuranChapter }[];
   emptyLabel: string;
   renderMeta: (index: number) => string;
+  readerQuery?: string;
 }) {
   return (
     <div className="rounded-xl border p-4">
@@ -142,7 +149,7 @@ function ChapterList({
           {entries.map((entry, index) => (
             <li key={entry.chapter.id}>
               <Link
-                href={`/coran?sourate=${entry.chapter.id}`}
+                href={readerHref(entry.chapter.id, null, readerQuery)}
                 className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/50"
               >
                 <span className="tabular-nums text-muted-foreground">
@@ -162,15 +169,19 @@ function ChapterList({
 }
 
 // Les sourates sur lesquelles revenir : à renforcer, presque terminées,
-// travaillées récemment.
+// travaillées récemment. `readerQuery` : voir readerHref.
 export function MemorizationShortlists({
   chapters,
   statusMap,
   recentActivity,
+  readerQuery,
+  className = "md:grid-cols-3",
 }: {
   chapters: QuranChapter[];
   statusMap: Record<string, MemorizationStatus>;
   recentActivity: Record<number, string>;
+  readerQuery?: string;
+  className?: string;
 }) {
   const summaries = computeChapterMemorizationSummaries(chapters, statusMap);
   const reinforce: ChapterListEntry[] = findNeedingReinforcement(summaries, LIST_SIZE);
@@ -178,9 +189,10 @@ export function MemorizationShortlists({
   const recent = findRecentActivity(chapters, recentActivity, LIST_SIZE);
 
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className={cn("grid gap-3", className)}>
       <ChapterList
         title="À renforcer"
+        readerQuery={readerQuery}
         entries={reinforce}
         emptyLabel="Rien à renforcer pour l'instant."
         renderMeta={(i) =>
@@ -189,45 +201,18 @@ export function MemorizationShortlists({
       />
       <ChapterList
         title="Proches de la maîtrise"
+        readerQuery={readerQuery}
         entries={approaching}
         emptyLabel="Rien pour l'instant."
         renderMeta={(i) => `${Math.floor(approaching[i].progress * 100)} %`}
       />
       <ChapterList
         title="Reprise récente"
+        readerQuery={readerQuery}
         entries={recent}
         emptyLabel="Aucune activité récente."
         renderMeta={(i) => formatRelativeDate(recent[i].updatedAt)}
       />
-    </div>
-  );
-}
-
-// Vue d'ensemble complète, utilisée telle quelle sur la fiche élève du
-// dashboard ; /memorisation assemble les mêmes blocs dans son propre ordre.
-export function MemorizationDashboard({
-  chapters,
-  statusMap,
-  recentActivity,
-}: {
-  chapters: QuranChapter[];
-  statusMap: Record<string, MemorizationStatus>;
-  recentActivity: Record<number, string>;
-}) {
-  const progress = computeQuranProgress(statusMap);
-  return (
-    <div className="flex flex-col gap-4">
-      <MemorizationOverview
-        chapters={chapters}
-        statusMap={statusMap}
-        progress={progress}
-      />
-      <MemorizationShortlists
-        chapters={chapters}
-        statusMap={statusMap}
-        recentActivity={recentActivity}
-      />
-      <JuzProgressGrid progress={progress} chapters={chapters} />
     </div>
   );
 }

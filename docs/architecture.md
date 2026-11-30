@@ -152,7 +152,9 @@ Règles implicites à connaître :
   `memorization-summary.tsx` = liste des 114 sourates et
   `memorization-progress-bar.tsx` = frise verset par verset,
   `recitation-remarks-panel.tsx` = remarques de récitation de l'élève, voir
-  [`domain.md`](./domain.md#lecteur-du-coran)),
+  [`domain.md`](./domain.md#lecteur-du-coran) ; la fiche élève du dashboard
+  réutilise ces blocs dans `dashboard/student-memorization-column.tsx`,
+  avec la carte du Qur'an `quran-map-bar.tsx`),
   `quiz-attempt.tsx` / `quiz-item.tsx` (passage de quiz),
   `roadmap-track.tsx` (feuille de route de l'accueil, voir
   [`domain.md`](./domain.md#feuille-de-route)), recherche (`search-command.tsx`),
