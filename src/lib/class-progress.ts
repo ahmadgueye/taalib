@@ -190,11 +190,12 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
         : null;
 
     // Même calcul que /memorisation (au prorata des mots de chaque verset).
+    // Le suivi est marqué par l'admin après une récitation : ce n'est pas une
+    // activité de l'étudiant, il ne compte pas dans `lastActivityAt`.
     const statusMap: Record<string, MemorizationStatus> = {};
     let aRenforcer = 0;
     for (const m of input.memorization) {
       if (m.userId !== member.userId) continue;
-      lastActivityAt = latest(lastActivityAt, m.updatedAt);
       statusMap[m.verseKey] = m.status;
       if (m.status === "a_renforcer") aRenforcer += 1;
     }

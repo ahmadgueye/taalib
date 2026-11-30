@@ -697,9 +697,11 @@ elle qui détermine ce qu'un étudiant voit, voir
   - **Coran** : pourcentage mémorisé, même calcul que `/memorisation` (au
     prorata des mots de chaque verset), et versets à renforcer ; c'est la mémorisation
     globale de l'étudiant, pas propre à la classe ;
-  - **Dernière activité** : la plus récente entre une leçon lue, un quiz
-    passé et un verset marqué, toutes classes confondues ; signalée au-delà
-    de 7 jours (`INACTIVE_AFTER_DAYS`) ou en l'absence d'activité.
+  - **Dernière activité** : la plus récente entre une leçon lue et un quiz
+    passé, toutes classes confondues ; signalée au-delà de 7 jours
+    (`INACTIVE_AFTER_DAYS`) ou en l'absence d'activité. Les versets marqués
+    n'y comptent pas : c'est l'admin qui les marque après une récitation, ce
+    n'est pas une action de l'étudiant.
   Tri par colonne, les moins avancés en leçons d'abord. Les anciens élèves
   sont repliés à part et jugés sur ce qui était débloqué avant leur départ.
   Réservé à l'admin, comme le reste de la page.

@@ -293,7 +293,9 @@ Passer le compte en `contributor` puis `admin` dans Studio
       débloquées de la classe, quiz réussis sur les quiz débloqués (avec la
       moyenne), pourcentage du Coran identique à celui de l'étudiant sur
       `/memorisation` ; « Jamais » ou plus de 7 jours sans activité → en
-      orange avec ⚠ ; tri par colonne ; anciens élèves repliés, affichables ;
+      orange avec ⚠ ; marquer des versets pour un élève ne change pas sa
+      « Dernière activité » ; tri par colonne ; anciens élèves repliés,
+      affichables ;
       un quiz limité raté sans tentative restante → « 1 bloqué » en rouge
 - [ ] Cliquer un nom → détail de l'étudiant : mêmes chiffres ; sur
       ordinateur, Cours à gauche et Mémorisation à droite ; chaque cours est
