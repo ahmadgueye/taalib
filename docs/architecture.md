@@ -147,9 +147,11 @@ Règles implicites à connaître :
   gros composant du repo, voir [`domain.md`](./domain.md#lecteur-du-coran)),
   `quran-audio-player.tsx` (lecture + surbrillance mot-à-mot),
   `memorization-workspace.tsx` (page `/memorisation`, assemble
-  `memorization-dashboard.tsx` = mini tableau de bord,
+  `memorization-dashboard.tsx` = pourcentage et barre par statut, listes
+  courtes, `juz-progress-grid.tsx` = grille des 30 juz et de leurs hizb,
   `memorization-summary.tsx` = liste des 114 sourates et
-  `memorization-progress-bar.tsx` = frise verset par verset, voir
+  `memorization-progress-bar.tsx` = frise verset par verset,
+  `recitation-remarks-panel.tsx` = remarques de récitation de l'élève, voir
   [`domain.md`](./domain.md#lecteur-du-coran)),
   `quiz-attempt.tsx` / `quiz-item.tsx` (passage de quiz),
   `roadmap-track.tsx` (feuille de route de l'accueil, voir
@@ -158,6 +160,10 @@ Règles implicites à connaître :
   profil (`profile-form.tsx`, utilisé par l'onboarding `/bienvenue` et les
   paramètres de `/compte`, avec `phone-field.tsx` = pays + numéro de
   téléphone), résultat d'un quiz (`quiz-result-card.tsx`).
+- **`components/recitation/`** — le mode marquage du lecteur, réservé à
+  l'admin : `recitation-student-picker.tsx` (choix de l'élève) et
+  `recitation-marker.tsx` (carte des versets, statuts, remarques), voir
+  [`domain.md`](./domain.md#lecteur-du-coran).
 - **`components/layout/`** — header/footer/nav partagés entre pages publiques,
   thème (dark/light via `next-themes`).
 
@@ -168,8 +174,9 @@ lignes car il gère : pagination façon mushaf, police QCF spécifique
 (`lib/quran/qcf-font.ts`), coloration tajweed, navigation surah-à-surah,
 reprise de la dernière position lue (`localStorage`), mode Zen plein écran
 (`@base-ui/react/dialog`), réglages regroupés dans un tiroir sur mobile
-(`quran-reader-settings.tsx`), suivi de mémorisation verset par verset (menu
-contextuel + `lib/actions/memorization.ts`), et un lecteur audio
+(`quran-reader-settings.tsx`), affichage du suivi de mémorisation et des remarques de récitation (en
+lecture seule pour l'élève ; mode marquage pour l'admin via la prop
+`marking` et `lib/actions/recitation.ts`), et un lecteur audio
 (`quran-audio-player.tsx`) branché sur `api/quran/chapter-audio/[chapter]` et
 `api/quran/verse-audio/[chapter]` (timing mot-à-mot pour la surbrillance
 pendant la lecture), affiché en barre plein écran fixée en bas de l'écran. Les

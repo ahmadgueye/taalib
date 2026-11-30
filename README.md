@@ -3,7 +3,8 @@
 Plateforme de cours du programme **Bayān** ([bayanun.com](https://bayanun.com)) : un espace étudiants
 (feuille de route, cours, quiz, hadiths, ressources, séances), où chaque classe
 n'accède qu'aux ressources que l'enseignant a débloquées ; un lecteur du Coran
-ouvert à tous, avec suivi de mémorisation pour les connectés ; et un tableau de
+ouvert à tous, avec un suivi de mémorisation que l'admin tient après chaque
+récitation (statuts par verset et remarques) ; et un tableau de
 bord d'administration pour créer le contenu, gérer les classes et débloquer
 les ressources au fil des semaines.
 

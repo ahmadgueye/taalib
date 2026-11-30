@@ -1,4 +1,4 @@
-import { eq, max } from "drizzle-orm";
+import { desc, eq, max } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import type { MemorizationStatus } from "@/lib/db/schema";
@@ -47,4 +47,21 @@ export async function getRecentChapterActivity(
     }
   }
   return result;
+}
+
+// Dernier verset marqué (clé "sourate:verset"), pour situer le juz en cours
+// sur /compte ; null si rien n'est suivi.
+export async function getLastMarkedVerse(
+  userId: string
+): Promise<{ verseKey: string; chapterId: number } | null> {
+  const [row] = await db
+    .select({
+      verseKey: quranMemorization.verseKey,
+      chapterId: quranMemorization.chapterId,
+    })
+    .from(quranMemorization)
+    .where(eq(quranMemorization.userId, userId))
+    .orderBy(desc(quranMemorization.updatedAt), desc(quranMemorization.verseKey))
+    .limit(1);
+  return row ?? null;
 }

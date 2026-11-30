@@ -5,11 +5,7 @@
 
 import type { MemorizationStatus } from "@/lib/db/schema";
 import { attemptsLeft } from "@/lib/quiz-attempts";
-import {
-  computeWordProgressBreakdown,
-  type ChapterMemorizationSummary,
-} from "@/lib/quran/memorization";
-import type { QuranChapter } from "@/lib/quran/types";
+import { computeQuranProgress, sectionPercent } from "@/lib/quran/sections";
 
 // Au-delà, l'étudiant est signalé comme inactif.
 export const INACTIVE_AFTER_DAYS = 7;
@@ -45,15 +41,13 @@ export type ClassProgressInput = {
     totalQuestions: number;
     completedAt: Date;
   }[];
-  // Versets suivis, comptés par étudiant, sourate et statut.
+  // Versets suivis des membres, un par ligne.
   memorization: {
     userId: string;
-    chapterId: number;
+    verseKey: string;
     status: MemorizationStatus;
-    count: number;
-    lastUpdatedAt: Date;
+    updatedAt: Date;
   }[];
-  chapters: QuranChapter[];
 };
 
 export type StudentProgress = {
@@ -164,7 +158,6 @@ export function buildClassQuizProgress(
 }
 
 export function buildClassProgress(input: ClassProgressInput): StudentProgress[] {
-  const chapterById = new Map(input.chapters.map((c) => [c.id, c]));
 
   return input.members.map((member) => {
     const ressourceIds = new Set(
@@ -196,38 +189,16 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
         ? attempted.reduce((sum, q) => sum + q.best!, 0) / attempted.length
         : null;
 
-    // Même calcul que /memorisation (au prorata des mots de chaque sourate).
-    const byChapter = new Map<number, ChapterMemorizationSummary>();
+    // Même calcul que /memorisation (au prorata des mots de chaque verset).
+    const statusMap: Record<string, MemorizationStatus> = {};
+    let aRenforcer = 0;
     for (const m of input.memorization) {
       if (m.userId !== member.userId) continue;
-      lastActivityAt = latest(lastActivityAt, m.lastUpdatedAt);
-      const chapter = chapterById.get(m.chapterId);
-      if (!chapter) continue;
-      const summary = byChapter.get(m.chapterId) ?? {
-        chapter,
-        maitrise: 0,
-        enCours: 0,
-        aRenforcer: 0,
-        tracked: 0,
-      };
-      if (m.status === "maitrise") summary.maitrise += m.count;
-      else if (m.status === "en_cours") summary.enCours += m.count;
-      else summary.aRenforcer += m.count;
-      summary.tracked += m.count;
-      byChapter.set(m.chapterId, summary);
+      lastActivityAt = latest(lastActivityAt, m.updatedAt);
+      statusMap[m.verseKey] = m.status;
+      if (m.status === "a_renforcer") aRenforcer += 1;
     }
-    // Les sourates non suivies comptent dans le total de mots du Coran.
-    const summaries = input.chapters.map(
-      (chapter) =>
-        byChapter.get(chapter.id) ?? {
-          chapter,
-          maitrise: 0,
-          enCours: 0,
-          aRenforcer: 0,
-          tracked: 0,
-        }
-    );
-    const breakdown = computeWordProgressBreakdown(summaries);
+    const quranPercent = sectionPercent(computeQuranProgress(statusMap).global);
 
     return {
       userId: member.userId,
@@ -237,9 +208,8 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
       lessons: { read, total: ressourceIds.size },
       quiz: { passed, total: quiz.length, averageScore, blocked },
       quran: {
-        percent:
-          breakdown.total > 0 ? (breakdown.maitrise / breakdown.total) * 100 : 0,
-        aRenforcer: [...byChapter.values()].reduce((n, s) => n + s.aRenforcer, 0),
+        percent: quranPercent,
+        aRenforcer,
       },
       lastActivityAt,
     };

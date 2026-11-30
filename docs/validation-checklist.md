@@ -111,7 +111,8 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] Progression d'un cours / d'une thématique (anneau, compteur) mise à jour
 - [ ] `/compte` : progression globale cohérente ; onglets « Progression » et
       « Paramètres » (l'URL suit, `?onglet=parametres` rouvre le bon onglet) ;
-      carte Coran au même pourcentage que `/memorisation` ; nom modifiable,
+      carte Coran : juz en cours (juz 30 sans suivi) avec ses deux hizb, et
+      « Qur'an entier » au même pourcentage que `/memorisation` ; nom modifiable,
       puis retour sur
       « Paramètres »
 - [ ] Quiz : répondre faux → score et corrections (bonnes réponses révélées
@@ -130,13 +131,38 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] `/quiz/[id]/historique` : liste chronologique des tentatives (date,
       score) ; cliquer une tentative ouvre son détail avec la correction
       complète
-- [ ] Mémorisation : toucher un verset → statut (en cours / à renforcer /
-      maîtrisé) et retour à « aucun »
-- [ ] `/memorisation` : tableau de bord et progression par sourate ; définir
-      « N versets mémorisés » sur une sourate, puis réduire le nombre
+- [ ] Mémorisation (élève) : le lecteur affiche les couleurs de statut mais
+      toucher un verset ne change rien ; `/memorisation` n'a plus de champ
+      de saisie
+- [ ] Mode marquage (admin) : dans `/coran`, « Marquer une récitation » →
+      choisir un élève → bandeau « Tu marques pour : … » et panneau de
+      marquage ; le bouton n'apparaît pas pour un élève ni un contributeur,
+      et `/coran?eleve=<id>` ouvert par un élève affiche son propre suivi
+- [ ] Carte des versets : toucher 1 puis 25 → « Maîtrisé » colore la plage
+      dans la carte et le lecteur ; « Effacer » la remet à zéro ; changer de
+      sourate dans le lecteur met la carte à jour
+- [ ] Toucher un mot dans le lecteur → remarque « Verset N, mot M » → le
+      verset passe « à renforcer » ; côté élève le mot est souligné et le
+      toucher ouvre la remarque
+- [ ] Remarque sur une plage et sur toute la sourate ; modifier, supprimer,
+      marquer réglée puis rouvrir ; côté élève, `/memorisation` les liste par
+      sourate et par verset, les réglées repliées en bas
+- [ ] Fiche élève du dashboard : « Marquer une récitation » ouvre le mode
+      marquage pour cet élève ; dans ce mode, « Fiche de l'élève » (à côté
+      de la barre de progression) y ramène, et aucun lien vers le parcours
+      de l'admin n'apparaît
 - [ ] Marquer un verset « à renforcer » → sa sourate apparaît dans la liste
       « À renforcer » de `/memorisation` ; plus de cloche dans le header ni de
       page `/memorisation/revision` (404)
+- [ ] `/memorisation` sur téléphone (375 px) : sans défilement horizontal ;
+      onglets Aperçu (pourcentage et barre, remarques, listes courtes), Juz
+      et Sourates ; l'URL suit l'onglet (`?onglet=juz`) et un rechargement
+      le garde ; une part minuscule (1 verset à
+      renforcer) reste un trait fin dans la barre
+- [ ] `/memorisation` : grille Juz et hizb du juz 30 au juz 1 ; marquer
+      tout un juz « Maîtrisé » → coche et compteur « juz terminés » ; une
+      carte renvoie au début du juz dans le lecteur ; même grille sur la
+      fiche élève du dashboard
 - [ ] Rafraîchir la page : tout est conservé
 
 ## 4. Contributeur / administrateur
@@ -289,7 +315,7 @@ Passer le compte en `contributor` puis `admin` dans Studio
 - [ ] Passe étroite ≈ 400 px : menu, tab bar, lecteur Coran, quiz utilisables
 - [ ] `/coran` sur mobile : la barre du haut tient sur une ligne ; le bouton
       Réglages ouvre un tiroir (affichage, taille, tajwid et sa légende,
-      progression et « Gérer mon parcours » si connecté, mode Zen)
+      progression et « Voir mon parcours » si connecté, mode Zen)
 - [ ] `/coran` : le bouton « sourate · verset » ouvre le tiroir de
       navigation (à gauche sur desktop, en bas sur mobile) ; recherche par
       nom, numéro ou en arabe ; choisir un verset y mène et ferme le tiroir ;

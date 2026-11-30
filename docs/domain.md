@@ -127,9 +127,11 @@ onglets (deux pour le staff, sans Certificats)
     a lu quelque chose) ;
   - les quiz tentés, « À retenter » d'abord (score neutre) puis « Réussis »
     (score en vert), sous les cours ;
-  - un résumé de la mémorisation du Coran (`quran-progress-card.tsx` : même
-    pourcentage que `/memorisation`, répartition maîtrisés / en cours / à
-    renforcer, dernière sourate travaillée), seul dans la colonne de droite.
+  - un résumé de la mémorisation du Coran (`quran-progress-card.tsx`), seul
+    dans la colonne de droite : le **juz en cours** en avant (celui du
+    dernier verset marqué, juz 30 sans suivi) avec ses deux hizb, puis le
+    pourcentage du Qur'an entier (le même que `/memorisation`) et la
+    répartition maîtrisés / en cours / à renforcer.
 - **Certificats** (étudiants seulement, avec leur nombre) : un tableau, un
   certificat par ligne (thématique, cours, date, numéro, « Copier le lien »
   et lien vers la page publique), puis « Prochains certificats » : les
@@ -505,7 +507,7 @@ sur l'API externe Quran Foundation).
 - **Réglages sur mobile** — sous `md`, la barre collée en haut ne garde que
   le bouton de navigation et un bouton « Réglages de lecture » : affichage,
   taille du texte, tajwid (avec sa légende), progression de mémorisation
-  avec « Gérer mon parcours », et mode Zen passent dans un tiroir ouvert
+  avec « Voir mon parcours », et mode Zen passent dans un tiroir ouvert
   par le bas (`quran-reader-settings.tsx`). La progression reste visible
   sous la barre en un simple trait. Sur desktop, la barre est inchangée.
 - **Mode Zen** — bascule plein écran (`ZenDialog`, `@base-ui/react/dialog`)
@@ -514,49 +516,99 @@ sur l'API externe Quran Foundation).
   et partagé entre les instances du lecteur ouvertes dans plusieurs onglets
   via `useSyncExternalStore`.
 
-Un utilisateur connecté peut aussi **suivre sa mémorisation** verset par
-verset directement depuis le lecteur : clic droit (menu contextuel) sur un
-verset pour lui assigner un statut — `en_cours`, `à renforcer` ou `maîtrisé`
-(table `quran_memorization`, voir [`database.md`](./database.md)). C'est un
-module *séparé* de la progression de cours (`ressource_progress`) : il ne
-concerne que le Coran et n'a aucun lien avec `cours`/`thematiques`.
+Chaque élève a un **suivi de mémorisation** verset par verset — statut
+`en_cours`, `à renforcer` ou `maîtrisé` (table `quran_memorization`, voir
+[`database.md`](./database.md)). C'est un module *séparé* de la progression
+de cours (`ressource_progress`) : il ne concerne que le Coran et n'a aucun
+lien avec `cours`/`thematiques`.
 
-- **Mise à jour verset par verset** — `setVerseMemorizationStatus`
-  (`lib/actions/memorization.ts`) fait un simple upsert/delete sur
-  `(userId, verseKey)` ; volontairement pas de `revalidatePath` (le lecteur
-  met déjà à jour sa carte de statuts de façon optimiste pour rester
-  instantané au clic).
-- **Mise à jour par comptage** — `setChapterMemorizedCount` permet de déclarer
-  "j'ai mémorisé les N premiers versets de cette sourate" en une fois (utilisé
-  sur `/memorisation`, la page de synthèse) : les versets `1..N` passent
-  `maitrise`, tout ce qui dépasse `N` est effacé — baisser le nombre "rembobine"
-  donc réellement la progression au lieu de laisser des versets orphelins.
-- **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) affiche
-  d'abord un mini tableau de bord (`memorization-dashboard.tsx` : répartition
-  par statut, sourates à renforcer, proches de la maîtrise, activité
-  récente), puis `memorization-summary.tsx` qui liste les
-  114 sourates avec leur statut agrégé, triable par sourate/statut/nombre de
-  versets mémorisés/pourcentage, et permet la saisie rapide par comptage
-  décrite ci-dessus. `memorization-progress-bar.tsx` affiche une frise
+**Le suivi est tenu par l'admin, pas par l'élève.** Les élèves ne
+remplissaient pas leur suivi eux-mêmes ; désormais l'admin le met à jour
+après chaque récitation, et l'élève ne fait que le lire. Les statuts saisis
+avant ce changement par les élèves sont conservés comme point de départ.
+
+- **Mode marquage (admin)** — dans `/coran`, un admin voit le bouton
+  « Marquer une récitation » (`components/recitation/recitation-student-picker.tsx`,
+  rendu seulement si le rôle est `admin`, décidé côté serveur). Choisir un
+  élève ouvre `/coran?eleve=<id>` : le lecteur affiche alors le suivi de cet
+  élève, avec un bandeau « Tu marques pour : … » et un panneau
+  (`recitation-marker.tsx`, à droite sur ordinateur, en bas sur téléphone)
+  qui suit la sourate affichée. On y touche un premier puis un dernier
+  verset sur la carte des versets pour choisir une plage, puis on applique
+  un statut (`setVersesStatus`, un seul upsert pour toute la plage). La fiche
+  élève du dashboard a un lien « Marquer une récitation » vers ce mode ;
+  en retour, à côté de la barre de progression du lecteur, « Fiche de
+  l'élève » ramène à cette fiche (sa classe en cours, sinon la dernière
+  terminée ; pas de lien s'il n'a jamais eu de classe) au lieu de
+  « Voir mon parcours ».
+- **Remarques de récitation** — table `recitation_remarks`. Une remarque vise
+  la sourate entière, une plage de versets, un verset, ou un **mot précis**
+  (toucher un mot dans le lecteur en mode marquage). Une remarque sur un mot
+  passe le verset « à renforcer » (`addRemark`, même transaction). L'admin
+  peut modifier, supprimer et marquer une remarque « réglée » (ou la
+  rouvrir). L'élève ne peut pas répondre. Le statut reste au niveau du
+  verset : seules les remarques descendent au mot, pour ne pas toucher aux
+  calculs de progression.
+- **Côté élève** — le lecteur est en lecture seule : couleurs de statut, et
+  mots (ou versets) visés par une remarque ouverte soulignés en pointillés ;
+  les toucher ouvre la remarque. Le texte reste neutre (« Remarque de
+  récitation ») : rien n'indique qui l'a écrite ni le rôle de l'auteur.
+- **Vue d'ensemble** — `/memorisation` (`memorization-workspace.tsx`) tient
+  sur une colonne, pensée d'abord pour le téléphone, répartie en trois
+  onglets (`memorization-tabs.tsx`, l'onglet ouvert suit `?onglet=juz` ou
+  `?onglet=sourates`, comme sur `/compte`). **Aperçu**, ouvert par défaut,
+  regroupe les blocs 1 à 3 ; **Juz** le bloc 4 ; **Sourates** le bloc 5 :
+  1. le pourcentage du Qur'an maîtrisé, avec **une seule barre** par statut
+     et le nombre de versets de chaque statut (`MemorizationOverview`) ;
+  2. le panneau **Remarques de récitation** (`recitation-remarks-panel.tsx` :
+     classées par sourate puis par verset, les réglées repliées en bas,
+     chacune renvoie au verset dans le lecteur) ;
+  3. trois courtes listes de sourates : à renforcer, proches de la
+     maîtrise, reprise récente (`MemorizationShortlists`) ;
+  4. la grille **Juz et hizb** (trois juz par ligne sur téléphone) ;
+  5. toutes les sourates (`memorization-summary.tsx`), de la sourate 114
+     à la sourate 1 par défaut (on mémorise souvent en partant de la fin,
+     ces sourates apparaissent donc en premier), triable par
+     sourate, statut, versets maîtrisés ou pourcentage ; la colonne Statut
+     est masquée sur téléphone.
+
+  La fiche élève du dashboard reprend les blocs 1, 3 et 4
+  (`MemorizationDashboard`). Pas d'anneau ni de donut : avec des bouts
+  arrondis, une part minuscule y prenait la taille d'un point épais. `memorization-progress-bar.tsx` affiche une frise
   verset-par-verset (une cellule = un verset) réutilisée dans le lecteur et
   sur cette page.
+
+### Calcul de la progression
+
+Le pourcentage par sourate compte les **versets** maîtrisés. Partout
+ailleurs (Qur'an entier, juz, hizb, carte de `/compte`, menu du compte,
+suivi de classe), la progression est **au prorata des mots** : chaque verset
+suivi pèse son nombre exact de mots (`lib/quran/sections.ts`,
+`computeQuranProgress`). Un juz ou un hizb est **terminé** quand tous ses
+versets sont maîtrisés.
+
+Le nombre de mots de chaque verset et le premier verset des 60 hizb sont
+dans `lib/quran/quran-structure.ts`, généré une fois depuis l'API Quran
+Foundation par `scripts/fetch-quran-structure.ts` (le juz n regroupe les
+hizb 2n − 1 et 2n). La grille Juz et hizb va du juz 30 (Amma) au juz 1 ;
+chaque carte renvoie au début du juz dans le lecteur.
 
 ### Pas de révision planifiée
 
 Il n'y a pas de rappel ni de révision planifiée par l'app : le statut
-`a_renforcer` est un simple repère que l'élève pose lui-même dans le lecteur,
+`a_renforcer` est un simple repère posé après une récitation,
 repris dans la liste « À renforcer » du tableau de bord de `/memorisation`.
 La révision espacée verset par verset (boîtes de Leitner, page
 `/memorisation/revision`, cloche du header) a été retirée : elle demandait à
 l'élève de déclarer chaque jour ce qu'il savait, ce qui était trop lourd. La
-révision se fait avec l'enseignant ; une révision pilotée par l'enseignant
-pourra venir plus tard si le besoin revient.
+révision se fait avec l'enseignant, qui reporte le résultat de chaque
+récitation dans le mode marquage décrit plus haut.
 
 C'est le module le plus complexe du repo en volume de code (plus de 1200
 lignes pour le seul composant `quran-reader.tsx`) — à isoler mentalement du
 reste pour la partie lecture/audio : elle ne touche ni Drizzle ni Supabase,
-seulement l'API Quran Foundation. Seule la mémorisation (statuts par verset)
-passe par la base applicative.
+seulement l'API Quran Foundation. Seuls la mémorisation (statuts par verset)
+et les remarques de récitation passent par la base applicative.
 
 ## Classes
 
@@ -622,7 +674,7 @@ elle qui détermine ce qu'un étudiant voit, voir
     en rouge pour les quiz pas réussis dont l'étudiant a épuisé les
     tentatives ;
   - **Coran** : pourcentage mémorisé, même calcul que `/memorisation` (au
-    prorata des mots), et versets à renforcer ; c'est la mémorisation
+    prorata des mots de chaque verset), et versets à renforcer ; c'est la mémorisation
     globale de l'étudiant, pas propre à la classe ;
   - **Dernière activité** : la plus récente entre une leçon lue, un quiz
     passé et un verset marqué, toutes classes confondues ; signalée au-delà

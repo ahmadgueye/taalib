@@ -36,6 +36,7 @@ import * as cours from "@/lib/actions/cours";
 import * as hadiths from "@/lib/actions/hadiths";
 import * as quiz from "@/lib/actions/quiz";
 import * as quizGeneration from "@/lib/actions/quiz-generation";
+import * as recitation from "@/lib/actions/recitation";
 import * as ressources from "@/lib/actions/ressources";
 import * as seances from "@/lib/actions/seances";
 import * as thematiques from "@/lib/actions/thematiques";
@@ -47,6 +48,7 @@ const modules = {
   hadiths,
   quiz,
   quizGeneration,
+  recitation,
   ressources,
   seances,
   thematiques,

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
@@ -8,7 +9,6 @@ import {
   CheckCircle2,
   Search,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -117,103 +117,19 @@ function SortableHead({
   );
 }
 
-function MemorizedCountInput({
-  chapter,
-  memorizedCount,
-  onCommit,
-}: {
-  chapter: QuranChapter;
-  memorizedCount: number;
-  onCommit: (count: number) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(String(memorizedCount));
-  const [isPending, startTransition] = useTransition();
-  const focusedRef = useRef(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Keep the draft in sync when the committed value changes from elsewhere
-  // (e.g. a verse tapped to "à renforcer" in the reader lowers the count) —
-  // but not while the user is actively editing the field.
-  useEffect(() => {
-    if (!focusedRef.current) setDraft(String(memorizedCount));
-  }, [memorizedCount]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
-  function commit(value: string) {
-    const parsed = Number(value);
-    if (
-      !Number.isInteger(parsed) ||
-      parsed < 0 ||
-      parsed > chapter.versesCount
-    ) {
-      toast.error(
-        `Entre un nombre entre 0 et ${chapter.versesCount} pour ${chapter.nameSimple}.`,
-      );
-      setDraft(String(memorizedCount));
-      return;
-    }
-    if (parsed === memorizedCount) return;
-
-    startTransition(async () => {
-      await onCommit(parsed);
-    });
-  }
-
-  // Commits shortly after the user stops typing, so the row updates without
-  // needing to blur the field first — blur still flushes immediately.
-  function handleChange(value: string) {
-    setDraft(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => commit(value), 600);
-  }
-
-  function handleBlur() {
-    focusedRef.current = false;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    commit(draft);
-  }
-
-  return (
-    <Input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      max={chapter.versesCount}
-      value={draft}
-      disabled={isPending}
-      onFocus={() => {
-        focusedRef.current = true;
-      }}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={handleBlur}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        }
-      }}
-      className="h-7 w-16 text-right tabular-nums"
-    />
-  );
-}
-
 export function MemorizationSummary({
   chapters,
   statusMap,
-  onCommitCount,
 }: {
   chapters: QuranChapter[];
   statusMap: Record<string, MemorizationStatus>;
-  onCommitCount: (chapter: QuranChapter, count: number) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
+  // De An-Nas vers Al-Fatiha par défaut : la plupart mémorisent en
+  // commençant par la fin du Qur'an, leurs sourates apparaissent en premier.
   const [sort, setSort] = useState<SortState>({
     key: "chapter",
-    direction: "asc",
+    direction: "desc",
   });
 
   const summaries = useMemo(
@@ -266,7 +182,7 @@ export function MemorizationSummary({
 
   return (
     <div>
-      <div className="relative mb-3 max-w-xs">
+      <div className="relative mb-3 sm:max-w-xs">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="text"
@@ -291,21 +207,21 @@ export function MemorizationSummary({
                 sortKey="status"
                 sort={sort}
                 onSort={handleSort}
+                className="hidden sm:table-cell"
               />
               <SortableHead
-                label="Mémorisés"
+                label="Versets"
                 sortKey="memorized"
                 sort={sort}
                 onSort={handleSort}
                 className="text-right"
               />
-              <TableHead>Modifier</TableHead>
               <SortableHead
-                label="Progression"
+                label="%"
                 sortKey="progress"
                 sort={sort}
                 onSort={handleSort}
-                className="w-40"
+                className="w-24 sm:w-40"
               />
             </TableRow>
           </TableHeader>
@@ -313,7 +229,7 @@ export function MemorizationSummary({
             {rows.length === 0 && (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={5}
+                  colSpan={4}
                   className="py-6 text-center text-muted-foreground"
                 >
                   Aucune sourate ne correspond à « {query} ».
@@ -331,28 +247,22 @@ export function MemorizationSummary({
                       <span className="tabular-nums text-muted-foreground">
                         {summary.chapter.id}.
                       </span>
-                      <span className="truncate">
+                      <Link
+                        href={`/coran?sourate=${summary.chapter.id}`}
+                        className="truncate hover:underline"
+                      >
                         {summary.chapter.nameSimple}
-                      </span>
+                      </Link>
                       {fullyMastered && (
                         <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
                       )}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <StatusBadge status={status} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {summary.maitrise}/{summary.chapter.versesCount}
-                  </TableCell>
-                  <TableCell>
-                    <MemorizedCountInput
-                      chapter={summary.chapter}
-                      memorizedCount={summary.maitrise}
-                      onCommit={(count) =>
-                        onCommitCount(summary.chapter, count)
-                      }
-                    />
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">

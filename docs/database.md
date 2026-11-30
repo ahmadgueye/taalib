@@ -22,6 +22,7 @@ erDiagram
     profiles ||--o{ ressource_progress : tracks
     profiles ||--o{ quiz_tentatives : attempts
     profiles ||--o{ quran_memorization : tracks
+    profiles ||--o{ recitation_remarks : receives
     profiles ||--o{ class_members : "member of"
     classes ||--o{ class_members : groups
     classes ||--o{ class_cours : follows
@@ -186,6 +187,17 @@ erDiagram
         text verse_key UK "denormalisé, ex: 2:255"
         memorization_status status "en_cours | a_renforcer | maitrise"
     }
+    recitation_remarks {
+        uuid id PK
+        uuid user_id FK "l'élève"
+        uuid author_id FK "admin, jamais affiché à l'élève"
+        int chapter_id
+        int verse_start "null = toute la sourate"
+        int verse_end
+        int word_position "mot visé, si un seul verset"
+        text body
+        timestamp resolved_at "réglée"
+    }
     classes {
         uuid id PK
         text name
@@ -233,6 +245,12 @@ Points notables :
   séance/ressource supprimée, pas l'inverse).
 - `ressource_progress` a une clé primaire composite `(user_id, ressource_id)` :
   un utilisateur ne peut "compléter" une ressource qu'une fois.
+- `recitation_remarks` : une remarque laissée par l'admin après une
+  récitation. Une contrainte `CHECK` garde les versets cohérents : soit
+  `verse_start`/`verse_end`/`word_position` tous null (toute la sourate),
+  soit `verse_start >= 1`, `verse_end >= verse_start`, et `word_position`
+  seulement quand la remarque porte sur un seul verset. Index
+  `(user_id, chapter_id)`.
 - `quran_memorization` a une clé primaire composite `(user_id, verse_key)` —
   `verse_key` (`"chapitre:verset"`) est dénormalisé pour permettre un lookup
   direct côté client sans reconstruire la clé à partir de `chapter_id` +
@@ -281,13 +299,15 @@ dans `drizzle/migrations/0001_rls_and_profile_trigger.sql`,
 `0019_quran_memorization_rls.sql`, `0023_classes.sql`, `0024_class_cours_unlocks.sql`,
 `0025_class_item_unlocks.sql`, `0027_private_content_rls.sql`,
 `0032_hadith_narrators.sql`, `0033_quiz_attempt_limit.sql`,
-`0034_certificates.sql`) :
+`0034_certificates.sql`, `0036_recitation_remarks.sql`) :
 
 | Table | Lecture | Écriture |
 |---|---|---|
 | `cours`, `thematiques`, `ressources`, `hadiths`, `narrators`, `hadith_narrators`, `seances`, `seance_*`, `quiz`, `quiz_questions`, `quiz_choix`, `quiz_extra_attempts` | `admin` ou `contributor` uniquement (plus de lecture publique depuis `0027` : le contenu est réservé aux étudiants, et les étudiants le lisent via l'app, voir [`auth.md`](./auth.md#les-trois-couches-de-vérification)) | `admin` ou `contributor` (fonction SQL `is_contributor()`) |
 | `profiles` | son propre profil ; tous pour `admin`/`contributor` (depuis `0027`) | `admin` uniquement (`is_admin()`), et seulement en `UPDATE` |
-| `ressource_progress`, `quran_memorization` | l'utilisateur lui-même (`auth.uid() = user_id`) | l'utilisateur lui-même, sur ses propres lignes uniquement |
+| `ressource_progress` | l'utilisateur lui-même (`auth.uid() = user_id`) | l'utilisateur lui-même, sur ses propres lignes uniquement |
+| `quran_memorization` | l'utilisateur lui-même | personne via l'API (depuis `0036`) : le suivi est tenu par l'admin, via les Server Actions de `lib/actions/recitation.ts` |
+| `recitation_remarks` | l'élève concerné (`auth.uid() = user_id`) | personne via l'API : seulement les Server Actions admin de `lib/actions/recitation.ts` |
 | `quiz_tentatives`, `quiz_reponses` | l'utilisateur lui-même (ses propres tentatives) | personne via l'API (depuis `0033`) : une tentative ne s'enregistre que par `submitQuizAttempt`, qui corrige côté serveur et applique la limite. Les policies `INSERT` de `0013` laissaient un étudiant insérer une tentative au score de son choix |
 | `certificates` | `admin` ou `contributor` uniquement : l'étudiant et la page publique les lisent via l'app (Drizzle) | personne via l'API : un certificat ne s'émet que côté serveur, quand une thématique est validée |
 | `classes` | `admin` uniquement (**pas** de lecture publique : `invite_code` ouvrirait la classe à quiconque interroge l'API REST) | `admin` uniquement |

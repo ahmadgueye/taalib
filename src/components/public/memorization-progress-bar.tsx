@@ -7,6 +7,15 @@ import {
 } from "@/lib/quran/memorization";
 import { cn } from "@/lib/utils";
 
+// Lien affiché à côté de la barre : le parcours de l'élève par défaut ; en
+// mode marquage, la fiche de l'élève suivi (null : pas de lien).
+export type MemorizationProgressLink = { href: string; label: string } | null;
+
+export const DEFAULT_PROGRESS_LINK: MemorizationProgressLink = {
+  href: "/memorisation",
+  label: "Voir mon parcours",
+};
+
 // One cell per verse, in verse order — the cell at index N reflects verse
 // N+1's status directly, so tapping a verse in the reader visibly updates
 // the bar at that verse's own position rather than just shifting an
@@ -19,12 +28,14 @@ export function MemorizationProgressBar({
   statusMap,
   totalVerses,
   variant = "full",
+  link = DEFAULT_PROGRESS_LINK,
   className,
 }: {
   chapterId: number;
   statusMap: Record<string, MemorizationStatus>;
   totalVerses: number;
   variant?: "full" | "thin" | "panel";
+  link?: MemorizationProgressLink;
   className?: string;
 }) {
   const verses = Array.from({ length: totalVerses }, (_, i) => {
@@ -45,12 +56,12 @@ export function MemorizationProgressBar({
     />
   ));
   const label = `${memorizedPercent}% maîtrisé (${maitriseCount}/${totalVerses})`;
-  const manageLink = (
+  const manageLink = link && (
     <Link
-      href="/memorisation"
+      href={link.href}
       className="shrink-0 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
     >
-      Gérer mon parcours
+      {link.label}
     </Link>
   );
 

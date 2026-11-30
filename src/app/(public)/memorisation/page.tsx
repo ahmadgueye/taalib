@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import type { MemorizationTab } from "@/components/public/memorization-tabs";
 import { MemorizationWorkspace } from "@/components/public/memorization-workspace";
 import { getCurrentProfile } from "@/lib/auth/get-session";
 import {
   getMemorizationStatus,
   getRecentChapterActivity,
 } from "@/lib/db/queries/quran-memorization";
+import { getRemarksForUser } from "@/lib/db/queries/recitation-remarks";
 import { getChapters } from "@/lib/quran/queries";
 
 export const metadata: Metadata = {
@@ -14,14 +16,22 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function MemorisationPage() {
+export default async function MemorisationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ onglet?: string }>;
+}) {
+  const { onglet } = await searchParams;
+  const defaultTab: MemorizationTab =
+    onglet === "juz" || onglet === "sourates" ? onglet : "apercu";
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login?next=/memorisation");
 
-  const [chapters, statusMap, recentActivity] = await Promise.all([
+  const [chapters, statusMap, recentActivity, remarks] = await Promise.all([
     getChapters(),
     getMemorizationStatus(profile.id),
     getRecentChapterActivity(profile.id),
+    getRemarksForUser(profile.id),
   ]);
 
   return (
@@ -30,8 +40,7 @@ export default async function MemorisationPage() {
         Mon parcours de mémorisation
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Renseigne le nombre de versets mémorisés pour chaque sourate —
-        elle passe à 100% dès que ce nombre atteint son total de versets.
+        Ta progression est mise à jour après chaque récitation.
       </p>
 
       <div className="mt-6">
@@ -39,6 +48,8 @@ export default async function MemorisationPage() {
           chapters={chapters}
           statusMap={statusMap}
           recentActivity={recentActivity}
+          remarks={remarks}
+          defaultTab={defaultTab}
         />
       </div>
     </div>
