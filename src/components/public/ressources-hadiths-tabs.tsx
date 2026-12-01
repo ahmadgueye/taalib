@@ -5,6 +5,7 @@ import { QuizItem } from "@/components/public/quiz-item";
 import { RessourceItem } from "@/components/public/ressource-item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { QuizScore } from "@/lib/db/queries/quiz-tentatives";
+import type { QuizFormat } from "@/lib/quiz-grading";
 
 type RessourceListItem = {
   id: string;
@@ -28,6 +29,7 @@ type QuizListItem = {
   title: string;
   description: string | null;
   passingScore: number;
+  format: QuizFormat;
   questions: unknown[];
   locked?: boolean;
 };
@@ -115,6 +117,7 @@ export function RessourcesHadithsTabs({
                   title={q.title}
                   description={q.description}
                   questionCount={q.questions.length}
+                  format={q.format}
                   passingScore={q.passingScore}
                   score={quizScores?.get(q.id)}
                   locked={q.locked}

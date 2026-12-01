@@ -88,3 +88,49 @@ describe("parseQuizListFilter", () => {
     expect(parseQuizListFilter("reussis")).toBe("reussis");
   });
 });
+
+describe("quizListStatus avec correction et oral", () => {
+  it("attend la correction d'une copie, même sans tentative restante", () => {
+    expect(
+      quizListStatus({
+        ...rules,
+        score: { bestScore: 0, bestTotal: 10, attemptsCount: 2, correctedCount: 1, pendingCount: 1 },
+      }).status,
+    ).toBe("grading");
+  });
+
+  it("ne compte pas une copie en attente comme réussie", () => {
+    expect(
+      quizListStatus({
+        ...rules,
+        score: { bestScore: 10, bestTotal: 10, attemptsCount: 1, correctedCount: 0, pendingCount: 1 },
+      }).status,
+    ).toBe("grading");
+  });
+
+  it("met un oral à passer tant qu'il n'est pas réussi", () => {
+    expect(quizListStatus({ ...rules, format: "oral" })).toEqual({
+      status: "teacher",
+      left: null,
+    });
+    expect(
+      quizListStatus({
+        ...rules,
+        format: "oral",
+        score: { bestScore: 5, bestTotal: 10, attemptsCount: 1, correctedCount: 1, pendingCount: 0 },
+      }).status,
+    ).toBe("teacher");
+    expect(
+      quizListStatus({
+        ...rules,
+        format: "oral",
+        score: { bestScore: 9, bestTotal: 10, attemptsCount: 1, correctedCount: 1, pendingCount: 0 },
+      }).status,
+    ).toBe("passed");
+  });
+
+  it("ne compte dans la pastille que ce qui se passe sur la plateforme", () => {
+    const statuses: QuizListStatus[] = ["todo", "retry", "grading", "teacher", "passed"];
+    expect(countPendingQuizzes(statuses.map((status) => ({ status })))).toBe(2);
+  });
+});

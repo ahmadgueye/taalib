@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { getCurrentProfile } from "@/lib/auth/get-session";
 import { getQuizWithThematique } from "@/lib/db/queries/quiz";
 import { getTentativesForQuiz } from "@/lib/db/queries/quiz-tentatives";
+import { isPassingTentative } from "@/lib/quiz-attempts";
+import { formatScore, isTeacherGraded } from "@/lib/quiz-grading";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -44,13 +46,15 @@ export default async function QuizHistoriquePage({ params }: Props) {
 
       {tentatives.length === 0 ? (
         <p className="mt-6 text-sm text-muted-foreground">
-          Tu n&apos;as pas encore tenté ce quiz.
+          {isTeacherGraded(quiz.format)
+            ? "Pas encore de note pour cette évaluation."
+            : "Tu n\u2019as pas encore tenté ce quiz."}
         </p>
       ) : (
         <div className="mt-6 flex flex-col gap-2">
           {tentatives.map((tentative) => {
-            const percent = (tentative.score / tentative.totalQuestions) * 100;
-            const passed = percent >= quiz.passingScore;
+            const pending = tentative.status === "a_corriger";
+            const passed = isPassingTentative(tentative, quiz.passingScore);
             return (
               <Link
                 key={tentative.id}
@@ -63,15 +67,19 @@ export default async function QuizHistoriquePage({ params }: Props) {
                     timeStyle: "short",
                   })}
                 </span>
-                <Badge
-                  className={cn(
-                    passed
-                      ? "bg-emerald-600 text-white dark:bg-emerald-500"
-                      : "bg-destructive text-white"
-                  )}
-                >
-                  {tentative.score}/{tentative.totalQuestions}
-                </Badge>
+                {pending ? (
+                  <Badge variant="outline">En correction</Badge>
+                ) : (
+                  <Badge
+                    className={cn(
+                      passed
+                        ? "bg-emerald-600 text-white dark:bg-emerald-500"
+                        : "bg-destructive text-white"
+                    )}
+                  >
+                    {formatScore(tentative.score, tentative.totalPoints)}
+                  </Badge>
+                )}
               </Link>
             );
           })}

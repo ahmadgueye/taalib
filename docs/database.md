@@ -47,6 +47,8 @@ erDiagram
     quiz_questions ||--o{ quiz_choix : contains
     quiz ||--o{ quiz_tentatives : "attempted via"
     quiz_tentatives ||--o{ quiz_reponses : records
+    quiz_tentatives ||--o{ quiz_reponses_notees : "graded answers"
+    quiz_questions ||--o{ quiz_reponses_notees : "graded via"
     quiz ||--o{ quiz_extra_attempts : "extra attempts"
     profiles ||--o{ certificates : "earns"
     thematiques |o--o{ certificates : "certifies"
@@ -134,6 +136,7 @@ erDiagram
         int passing_score "0-100, défaut 80"
         int max_attempts "null = illimité"
         boolean hide_corrections
+        quiz_format format "ecrit | oral"
     }
     certificates {
         uuid id PK
@@ -157,8 +160,10 @@ erDiagram
         uuid quiz_id FK
         int order_index
         text prompt
-        question_type type "qcm | vrai_faux"
+        question_type type "qcm | vrai_faux | reponse_libre | critere_oral"
         text explanation
+        text preparation "critère d'oral : questions privées"
+        numeric points "1 pour un QCM, sinon au demi-point"
     }
     quiz_choix {
         uuid id PK
@@ -171,9 +176,20 @@ erDiagram
         uuid id PK
         uuid quiz_id FK
         uuid user_id FK
-        int score
-        int total_questions
+        numeric score "points"
+        numeric total_points
+        tentative_status status "corrigee | a_corriger"
+        text comment
+        uuid graded_by FK
+        timestamptz graded_at
         timestamp completed_at
+    }
+    quiz_reponses_notees {
+        uuid tentative_id FK
+        uuid question_id FK
+        text answer "réponse libre"
+        numeric points "null = pas encore noté"
+        text comment
     }
     quiz_reponses {
         uuid tentative_id FK
@@ -271,12 +287,20 @@ Points notables :
   `class_unlocks` (déblocage par thématique) créée par `0024` a été remplacée
   par ces deux tables et supprimée par `0026`. Voir [`domain.md`](./domain.md#classes).
 - `quiz_tentatives` conserve chaque tentative (pas seulement la meilleure) :
-  `score`/`total_questions` sont dénormalisés au moment de la soumission,
+  `score`/`total_points` (en points, au demi-point ; `total_questions`
+  renommé par `0037`, 1 point par question jusque-là) sont dénormalisés au
+  moment de la soumission,
   `quiz_reponses` détaille les choix cochés par question pour permettre
   d'afficher la correction après coup. `quiz.max_attempts` limite le nombre
   de tentatives par étudiant (null = illimité) ; `quiz_extra_attempts`
   compte, par quiz et par étudiant, les tentatives accordées en plus
-  (`0033_quiz_attempt_limit.sql`).
+  (`0033_quiz_attempt_limit.sql`). Depuis `0037_quiz_corrections_oral.sql`,
+  une tentative avec des réponses libres est `a_corriger` jusqu'à sa
+  correction par l'admin, et `quiz_reponses_notees` garde ce qui se note à
+  la main : réponses libres d'une copie, critères d'une évaluation orale (une « session » est une tentative saisie par
+  l'admin). RLS : réservée aux contributeurs via l'API Supabase, écrite
+  seulement côté serveur. Voir
+  [`domain.md`](./domain.md#copies-et-corrections).
 - `certificates` : un certificat par étudiant et par thématique validée
   (index unique `user_id` + `thematique_id`), avec les titres et la liste
   de ce qui a été validé figés à l'émission (`0034_certificates.sql`).

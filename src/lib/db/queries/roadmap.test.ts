@@ -126,7 +126,7 @@ describe("getStudentRoadmap", () => {
 
     // Quiz réussi : terminée.
     mocks.quizScores.mockResolvedValue(
-      new Map([["q1", { bestScore: 9, bestTotal: 10 }]])
+      new Map([["q1", { bestScore: 9, bestTotal: 10, correctedCount: 1 }]])
     );
     aqida = (await getStudentRoadmap("u1", everything)).cours.find((c) => c.id === "aqida")!;
     expect(aqida.steps[0].state).toBe("completed");
@@ -183,7 +183,7 @@ describe("getStudentRoadmap", () => {
     expect(await ids()).toEqual([["quiz", "q1"]]);
 
     mocks.quizScores.mockResolvedValue(
-      new Map([["q1", { bestScore: 10, bestTotal: 10 }]])
+      new Map([["q1", { bestScore: 10, bestTotal: 10, correctedCount: 1 }]])
     );
     expect(await ids()).toEqual([]);
   });

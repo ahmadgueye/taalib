@@ -131,6 +131,25 @@ quelques ressources et un quiz depuis `/dashboard/classes`.
 - [ ] `/quiz/[id]/historique` : liste chronologique des tentatives (date,
       score) ; cliquer une tentative ouvre son détail avec la correction
       complète
+- [ ] Quiz écrit avec une réponse libre : zone de texte ; « Valider » →
+      carte « Copie envoyée », pas de score ni de correction ; la page du
+      quiz dit « Ta copie est en cours de correction » et ne propose pas de
+      recommencer ; `/quiz` la range « En correction » (hors pastille) ;
+      l'historique la montre « En correction »
+- [ ] Après correction par l'admin : note en points (ex. 7,5/10),
+      commentaire général et, par réponse libre, ta réponse, la note, le
+      commentaire et le corrigé ; on peut recommencer s'il reste des
+      tentatives
+- [ ] Évaluation orale débloquée : `/quiz` l'affiche « Évaluation orale »
+      avec « Voir les consignes » ; un quiz porte « Contrôle des
+      connaissances » au-dessus de son titre ; la page montre les
+      consignes et la grille (critères, points, descriptif), **jamais** la
+      questions préparées par l'enseignant, et aucun formulaire ; après la
+      note, « Voir mes résultats » montre la grille notée
+- [ ] Certificat : n'arrive qu'une fois toutes les évaluations de la
+      thématique réussies (copie corrigée et oral compris) ; un oral sous le
+      seuil laisse la thématique « en cours » ; le certificat n'affiche ni
+      note ni mention
 - [ ] Mémorisation (élève) : le lecteur affiche les couleurs de statut mais
       toucher un verset ne change rien ; `/memorisation` n'a plus de champ
       de saisie
@@ -241,6 +260,33 @@ Passer le compte en `contributor` puis `admin` dans Studio
 - [ ] Quiz déjà tenté par un élève : corriger une faute dans un énoncé puis
       enregistrer → la correction détaillée de sa tentative
       (`/quiz/[id]/historique/...`) est toujours complète
+- [ ] Réglages d'un quiz : Format (Contrôle des connaissances /
+      Évaluation orale) ; en Évaluation orale,
+      l'onglet devient « Grille », chaque critère avec un champ « Mes
+      questions (privées) », « Ajouter un critère » et « Préparer avec
+      l'IA », sans choix du type,
+      import, aperçu, limite de tentatives ni masquage ; un QCM n'a pas de champ Points ; enregistrer un oral sans critère → erreur ;
+      un barème à 1,25 → erreur ; changer le format d'un quiz déjà tenté →
+      refusé
+- [ ] Oral → « Préparer avec l'IA » : cases « consignes » et « grille »
+      cochées seulement si elles sont vides ; l'aperçu groupe les questions
+      par critère ; « Ajouter à l'oral » ajoute les questions numérotées
+      (avec « → » réponse attendue) aux « Mes questions » de chaque
+      critère (grille gardée) ou remplace la grille ; rien n'est enregistré
+      avant « Enregistrer »
+- [ ] Quiz écrit : type « Réponse libre » (énoncé, points, corrigé, sans
+      choix) ; l'aperçu élève affiche « Copie envoyée »
+- [ ] Admin : « Corrections » dans la sidebar avec la pastille du nombre de
+      copies ; la liste (plus anciennes d'abord, filtre par classe) ouvre une
+      copie : partie automatique résumée, réponse de l'élève, corrigé, note
+      au demi-point et commentaire ; une note hors barème est refusée ;
+      « Valider la copie » → retour à la liste, pastille décrémentée ; la
+      copie corrigée se rouvre en lecture seule
+- [ ] Admin : page d'un oral pour une classe → « Noter » ; la page de
+      notation montre les consignes et la grille, chaque critère avec ses
+      questions ; enregistrer →
+      nouvelle session dans l'historique ; la dernière activité de l'élève
+      ne change pas
 - [ ] Séances : créer avec thématiques et ressources rattachées
 - [ ] Classes : avec deux cours, glisser-déposer « Ordre de la feuille de
       route » → l'ordre change sur l'accueil des étudiants
@@ -303,6 +349,11 @@ Passer le compte en `contributor` puis `admin` dans Studio
       leçons lues (avec la date) ou « à lire », quiz avec meilleur score ou
       « pas tenté » ;
       lien retour vers la classe ; un étudiant d'une autre classe → 404
+- [ ] Fiche élève : une copie à corriger et un oral pas encore réussi
+      apparaissent dans « À traiter » (« Corriger », « Noter ») ; le bloc
+      « Certificats » liste ses certificats (date, lien) ;
+      accueil du dashboard : « N copies à corriger » dans À traiter et
+      « Évaluations orales à noter » dans À surveiller
 - [ ] Bloc « À traiter » absent quand tout va bien ; un quiz bloqué y
       apparaît avec « Accorder une tentative », qui le débloque (le
       « bloqué » disparaît du Suivi), et son cours affiche

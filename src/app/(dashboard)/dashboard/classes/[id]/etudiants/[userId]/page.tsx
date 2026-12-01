@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  Award,
   Check,
   ChevronRight,
   ClipboardCheck,
@@ -31,7 +32,15 @@ import {
   getExtraAttemptsForUser,
   getQuizScores,
 } from "@/lib/db/queries/quiz-tentatives";
-import { attemptsLeft } from "@/lib/quiz-attempts";
+import { certificatePath } from "@/lib/certificates";
+import { getCertificatesForUser } from "@/lib/db/queries/certificates";
+import { getPendingCopiesForUser } from "@/lib/db/queries/corrections";
+import { attemptsLeft, isPassing } from "@/lib/quiz-attempts";
+import {
+  formatScore,
+  isTeacherGraded,
+  formatLabel,
+} from "@/lib/quiz-grading";
 import { getRemarksForUser } from "@/lib/db/queries/recitation-remarks";
 import { computeQuranProgress } from "@/lib/quran/sections";
 import { getChapters } from "@/lib/quran/queries";
@@ -106,6 +115,8 @@ export default async function ClassStudentPage({ params }: Props) {
     recentActivity,
     remarks,
     lastVerse,
+    pendingCopies,
+    certificateList,
   ] = await Promise.all([
     getRessourceCompletionDates(userId, ressourceIds),
     getQuizScores(userId, quizIds),
@@ -115,6 +126,8 @@ export default async function ClassStudentPage({ params }: Props) {
     getRecentChapterActivity(userId),
     getRemarksForUser(userId),
     getLastMarkedVerse(userId),
+    getPendingCopiesForUser(userId),
+    getCertificatesForUser(userId),
   ]);
 
   const now = new Date();
@@ -131,14 +144,20 @@ export default async function ClassStudentPage({ params }: Props) {
       c.thematiques.flatMap((t) =>
         t.quiz.map((q) => {
           const score = scores.get(q.id);
-          const percent = score
-            ? (score.bestScore / score.bestTotal) * 100
-            : null;
-          const passed = percent !== null && percent >= q.passingScore;
+          // Seules les tentatives corrigées ont une note.
+          const graded = !!score && score.correctedCount > 0;
+          const passed =
+            graded && isPassing(score.bestScore, score.bestTotal, q.passingScore);
+          const pending = (score?.pendingCount ?? 0) > 0;
+          const teacher = isTeacherGraded(q.format);
           const used = score?.attemptsCount ?? 0;
           const left = attemptsLeft(q.maxAttempts, extras.get(q.id) ?? 0, used);
-          const blocked = score !== undefined && !passed && left === 0;
-          return [q.id, { score, passed, used, left, blocked }] as const;
+          const blocked =
+            !teacher && score !== undefined && !passed && !pending && left === 0;
+          return [
+            q.id,
+            { score, graded, passed, pending, teacher, used, left, blocked },
+          ] as const;
         })
       )
     )
@@ -156,7 +175,7 @@ export default async function ClassStudentPage({ params }: Props) {
       // Un quiz raté (ou bloqué) met le compteur de quiz du cours en rouge.
       needsAttention: quiz.some((q) => {
         const state = quizState.get(q.id);
-        return state?.score !== undefined && !state.passed;
+        return state?.graded && !state.passed;
       }),
     };
   });
@@ -169,6 +188,20 @@ export default async function ClassStudentPage({ params }: Props) {
     )
   );
   const openRemarks = remarks.filter((r) => r.resolvedAt === null).length;
+  const quizTitles = new Map(
+    cours.flatMap((c) => c.thematiques.flatMap((t) => t.quiz.map((q) => [q.id, q.title])))
+  );
+  // Évaluations orales ouvertes à l'élève et pas encore réussis : à noter.
+  const oralsToGrade = cours.flatMap((c) =>
+    c.thematiques.flatMap((t) =>
+      t.quiz
+        .filter((q) => {
+          const state = quizState.get(q.id);
+          return state?.teacher && !state.passed;
+        })
+        .map((q) => ({ ...q, coursTitle: c.title }))
+    )
+  );
 
   const stats = [
     {
@@ -201,7 +234,12 @@ export default async function ClassStudentPage({ params }: Props) {
   ];
 
   const hasAlerts =
-    blockedQuiz.length > 0 || toReinforce > 0 || openRemarks > 0 || inactive;
+    blockedQuiz.length > 0 ||
+    pendingCopies.length > 0 ||
+    oralsToGrade.length > 0 ||
+    toReinforce > 0 ||
+    openRemarks > 0 ||
+    inactive;
 
   return (
     <div>
@@ -301,6 +339,45 @@ export default async function ClassStudentPage({ params }: Props) {
             À traiter
           </h2>
           <ul className="mt-2 flex flex-col gap-2 text-sm">
+            {pendingCopies.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span>
+                  Copie « {quizTitles.get(c.quizId) ?? "Quiz"} » à corriger
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · envoyée le {dateFormat.format(c.completedAt)}
+                  </span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<Link href={`/dashboard/corrections/${c.id}`} />}
+                  nativeButton={false}
+                >
+                  Corriger
+                </Button>
+              </li>
+            ))}
+            {oralsToGrade.map((q) => (
+              <li key={q.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span>
+                  {formatLabel(q.format)} « {q.title} » à noter
+                  <span className="text-muted-foreground"> · {q.coursTitle}</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={
+                    <Link
+                      href={`/dashboard/classes/${classe.id}/quiz/${q.id}/oral/${userId}`}
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  Noter
+                </Button>
+              </li>
+            ))}
             {blockedQuiz.map((q) => (
               <li key={q.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span>
@@ -333,6 +410,46 @@ export default async function ClassStudentPage({ params }: Props) {
           </ul>
         </section>
       )}
+
+      <section className="mt-8" aria-labelledby="certificats">
+        <h2
+          id="certificats"
+          className="flex items-center gap-2 font-heading text-lg font-semibold tracking-tight"
+        >
+          <Award className="size-5 text-muted-foreground" />
+          Certificats
+        </h2>
+        {certificateList.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Aucun certificat pour l&apos;instant : il est délivré quand toutes
+            les évaluations d&apos;une thématique sont validées.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y rounded-xl border text-sm">
+            {certificateList.map((c) => (
+              <li
+                key={c.code}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium">{c.thematiqueTitle}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {c.coursTitle} · délivré le {dateFormat.format(c.issuedAt)}
+                  </span>
+                </span>
+                <Link
+                  href={certificatePath(c.code)}
+                  target="_blank"
+                  className="shrink-0 font-medium text-primary hover:underline"
+                >
+                  {c.code}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-8 grid items-start gap-x-8 gap-y-10 lg:grid-cols-2">
         <section className="min-w-0">
@@ -411,27 +528,50 @@ export default async function ClassStudentPage({ params }: Props) {
                             return (
                               <li key={q.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                                 <span className={cn(!score && "text-muted-foreground")}>
-                                  Quiz · {q.title}
+                                  {state.teacher
+                                    ? formatLabel(q.format)
+                                    : "Quiz"}{" "}
+                                  · {q.title}
                                 </span>
-                                {score ? (
+                                {state.teacher && !passed ? (
+                                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                                    {state.graded && score && (
+                                      <Badge className="bg-destructive text-white">
+                                        {formatScore(score.bestScore, score.bestTotal)}
+                                      </Badge>
+                                    )}
+                                    <Link
+                                      href={`/dashboard/classes/${classe.id}/quiz/${q.id}/oral/${userId}`}
+                                      className="font-medium text-primary hover:underline"
+                                    >
+                                      {state.graded ? "Nouvelle session" : "Noter"}
+                                    </Link>
+                                  </span>
+                                ) : score ? (
                                   <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                                     {state.blocked && (
                                       <GrantAttemptButton quizId={q.id} userId={userId} />
                                     )}
                                     <span className={cn(state.blocked && "text-rose-600")}>
                                       {score.attemptsCount}
-                                      {left !== null && `/${used + left}`} tentative
+                                      {left !== null && `/${used + left}`}{" "}
+                                      {state.teacher ? "session" : "tentative"}
                                       {score.attemptsCount > 1 ? "s" : ""}
                                     </span>
-                                    <Badge
-                                      className={cn(
-                                        passed
-                                          ? "bg-emerald-600 text-white dark:bg-emerald-500"
-                                          : "bg-destructive text-white"
-                                      )}
-                                    >
-                                      {score.bestScore}/{score.bestTotal}
-                                    </Badge>
+                                    {state.pending && (
+                                      <Badge variant="outline">À corriger</Badge>
+                                    )}
+                                    {state.graded && (
+                                      <Badge
+                                        className={cn(
+                                          passed
+                                            ? "bg-emerald-600 text-white dark:bg-emerald-500"
+                                            : "bg-destructive text-white"
+                                        )}
+                                      >
+                                        {formatScore(score.bestScore, score.bestTotal)}
+                                      </Badge>
+                                    )}
                                   </span>
                                 ) : (
                                   <span className="shrink-0 text-xs text-muted-foreground">

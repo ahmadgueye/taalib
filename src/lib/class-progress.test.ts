@@ -49,21 +49,21 @@ describe("buildClassProgress", () => {
           { id: "q3", unlockedAt: day(1), passingScore: 80 },
         ],
         attempts: [
-          { userId: "u1", quizId: "q1", score: 5, totalQuestions: 10, completedAt: day(2) },
-          { userId: "u1", quizId: "q1", score: 9, totalQuestions: 10, completedAt: day(3) },
-          { userId: "u1", quizId: "q2", score: 3, totalQuestions: 5, completedAt: day(3) },
+          { userId: "u1", quizId: "q1", score: 5, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
+          { userId: "u1", quizId: "q1", score: 9, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(3) },
+          { userId: "u1", quizId: "q2", score: 3, totalPoints: 5, status: "corrigee", byStudent: true, completedAt: day(3) },
         ],
       })
     );
     // q1 : meilleur 90 % (réussi) ; q2 : 60 % ; q3 : pas tenté.
-    expect(row.quiz).toEqual({ passed: 1, total: 3, averageScore: 75, blocked: 0 });
+    expect(row.quiz).toEqual({ passed: 1, total: 3, averageScore: 75, blocked: 0, pending: 0 });
   });
 
   it("has no average when no quiz was attempted", () => {
     const [row] = buildClassProgress(
       input({ quiz: [{ id: "q1", unlockedAt: day(1), passingScore: 80 }] })
     );
-    expect(row.quiz).toEqual({ passed: 0, total: 1, averageScore: null, blocked: 0 });
+    expect(row.quiz).toEqual({ passed: 0, total: 1, averageScore: null, blocked: 0, pending: 0 });
   });
 
   it("flags failed quizzes with no attempt left, minus granted attempts", () => {
@@ -77,20 +77,39 @@ describe("buildClassProgress", () => {
         ],
         attempts: [
           // q1 : 2 échecs, plus de tentative → bloqué.
-          { userId: "u1", quizId: "q1", score: 1, totalQuestions: 10, completedAt: day(2) },
-          { userId: "u1", quizId: "q1", score: 2, totalQuestions: 10, completedAt: day(2) },
+          { userId: "u1", quizId: "q1", score: 1, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
+          { userId: "u1", quizId: "q1", score: 2, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
           // q2 : 2 échecs mais une tentative accordée.
-          { userId: "u1", quizId: "q2", score: 1, totalQuestions: 10, completedAt: day(2) },
-          { userId: "u1", quizId: "q2", score: 1, totalQuestions: 10, completedAt: day(2) },
+          { userId: "u1", quizId: "q2", score: 1, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
+          { userId: "u1", quizId: "q2", score: 1, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
           // q3 : réussi à la seule tentative.
-          { userId: "u1", quizId: "q3", score: 9, totalQuestions: 10, completedAt: day(2) },
+          { userId: "u1", quizId: "q3", score: 9, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
           // q4 : illimité.
-          { userId: "u1", quizId: "q4", score: 0, totalQuestions: 10, completedAt: day(2) },
+          { userId: "u1", quizId: "q4", score: 0, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(2) },
         ],
         extraAttempts: [{ userId: "u1", quizId: "q2", extra: 1 }],
       })
     );
     expect(row.quiz.blocked).toBe(1);
+  });
+
+  it("waits for the correction of a copy and ignores teacher-entered sessions for activity", () => {
+    const [row] = buildClassProgress(
+      input({
+        quiz: [
+          { id: "q1", unlockedAt: day(1), passingScore: 80, maxAttempts: 1 },
+          { id: "oral", unlockedAt: day(1), passingScore: 80, maxAttempts: null },
+        ],
+        attempts: [
+          // Copie en attente : ni réussie, ni bloquante malgré la limite.
+          { userId: "u1", quizId: "q1", score: 10, totalPoints: 10, status: "a_corriger", byStudent: true, completedAt: day(2) },
+          // Oral noté par l'admin plus tard : pas une activité de l'étudiant.
+          { userId: "u1", quizId: "oral", score: 18, totalPoints: 20, status: "corrigee", byStudent: false, completedAt: day(6) },
+        ],
+      })
+    );
+    expect(row.quiz).toEqual({ passed: 1, total: 2, averageScore: 90, blocked: 0, pending: 1 });
+    expect(row.lastActivityAt).toEqual(day(2));
   });
 
   it("judges a former student only on what was unlocked before they left", () => {
@@ -134,7 +153,7 @@ describe("buildClassProgress", () => {
       input({
         completions: [{ userId: "u1", ressourceId: "autre", completedAt: day(3) }],
         attempts: [
-          { userId: "u1", quizId: "q", score: 1, totalQuestions: 1, completedAt: day(8) },
+          { userId: "u1", quizId: "q", score: 1, totalPoints: 1, status: "corrigee", byStudent: true, completedAt: day(8) },
         ],
         memorization: [
           { userId: "u1", verseKey: "1:1", status: "en_cours", updatedAt: day(5) },
@@ -187,8 +206,8 @@ describe("buildClassQuizProgress", () => {
         ],
         quiz: [{ id: "q1", unlockedAt: day(5), passingScore: 80, maxAttempts: 1 }],
         attempts: [
-          { userId: "u1", quizId: "q1", score: 9, totalQuestions: 10, completedAt: day(6) },
-          { userId: "u2", quizId: "q1", score: 5, totalQuestions: 10, completedAt: day(6) },
+          { userId: "u1", quizId: "q1", score: 9, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(6) },
+          { userId: "u2", quizId: "q1", score: 5, totalPoints: 10, status: "corrigee", byStudent: true, completedAt: day(6) },
         ],
       })
     );
@@ -216,7 +235,9 @@ describe("buildClassWatchlist", () => {
     userId,
     quizId: "q1",
     score: 2,
-    totalQuestions: 10,
+    totalPoints: 10,
+    status: "corrigee" as const,
+    byStudent: true,
     completedAt: day(n),
   });
 
@@ -264,5 +285,34 @@ describe("buildClassWatchlist", () => {
       buildClassWatchlist(input({ members, quiz, attempts: [fail("u1", 2), pass] }), day(3))
         .strugglingQuiz
     ).toEqual([]);
+  });
+
+  it("lists the orals and homework active students have not passed yet", () => {
+    const oral = {
+      id: "oral",
+      title: "Oral final",
+      unlockedAt: day(1),
+      passingScore: 80,
+      maxAttempts: null,
+      format: "oral" as const,
+    };
+    const watch = buildClassWatchlist(
+      input({
+        members,
+        quiz: [oral],
+        attempts: [
+          // u2 a réussi, u1 a échoué : il reste à repasser.
+          { userId: "u2", quizId: "oral", score: 18, totalPoints: 20, status: "corrigee", byStudent: false, completedAt: day(2) },
+          { userId: "u1", quizId: "oral", score: 8, totalPoints: 20, status: "corrigee", byStudent: false, completedAt: day(2) },
+        ],
+      }),
+      day(3)
+    );
+    expect(watch.oralsToGrade).toEqual([
+      { userId: "u1", name: "Aïcha", quizId: "oral", quizTitle: "Oral final" },
+    ]);
+    // Ni « bloqué » ni « peu réussi » : c'est l'admin qui note.
+    expect(watch.blocked).toEqual([]);
+    expect(watch.strugglingQuiz).toEqual([]);
   });
 });

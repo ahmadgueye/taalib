@@ -1,38 +1,101 @@
-import { and, asc, countDistinct, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
   quizExtraAttempts,
   quizQuestions,
   quizReponses,
+  quizReponsesNotees,
   quizTentatives,
 } from "@/lib/db/schema";
 import {
   attemptsLeft,
   canSeeCorrections,
-  isPassing,
+  isPassingTentative,
+  scorePercent,
   type AttemptRules,
 } from "@/lib/quiz-attempts";
+import { isAutoGraded, type QuestionType } from "@/lib/quiz-grading";
 
+// Meilleur score sur les seules tentatives corrigées : une copie en attente
+// compte comme tentative (`attemptsCount`, `pendingCount`) mais pas encore
+// comme note. Sans tentative corrigée, `bestScore` vaut 0 et `corrected` 0.
 export type QuizScore = {
   lastScore: number;
   lastTotal: number;
   bestScore: number;
   bestTotal: number;
   attemptsCount: number;
+  correctedCount: number;
+  pendingCount: number;
 };
 
 export type QuizCorrection = {
   questionId: string;
   prompt: string;
   explanation: string | null;
+  type: QuestionType;
+  points: number;
   selectedChoixIds: string[];
   choix: { id: string; label: string; isCorrect: boolean }[];
+  // Réponse libre de l'élève (null pour un QCM ou un critère).
+  answer: string | null;
+  // Points obtenus ; null tant que l'admin n'a pas noté.
+  awardedPoints: number | null;
+  comment: string | null;
 };
 
+type ScoreRow = {
+  score: number;
+  totalPoints: number;
+  status: "corrigee" | "a_corriger";
+};
+
+// Résumé des tentatives d'un étudiant sur un quiz, du plus récent au plus
+// ancien.
+export function summarizeAttempts(rows: ScoreRow[]): QuizScore {
+  const summary: QuizScore = {
+    lastScore: rows[0]?.score ?? 0,
+    lastTotal: rows[0]?.totalPoints ?? 0,
+    bestScore: 0,
+    bestTotal: rows[0]?.totalPoints ?? 0,
+    attemptsCount: rows.length,
+    correctedCount: 0,
+    pendingCount: 0,
+  };
+  for (const row of rows) {
+    if (row.status === "a_corriger") {
+      summary.pendingCount += 1;
+      continue;
+    }
+    if (
+      summary.correctedCount === 0 ||
+      scorePercent(row.score, row.totalPoints) >
+        scorePercent(summary.bestScore, summary.bestTotal)
+    ) {
+      summary.bestScore = row.score;
+      summary.bestTotal = row.totalPoints;
+    }
+    summary.correctedCount += 1;
+  }
+  return summary;
+}
+
+// Par quiz ; `rows` du plus récent au plus ancien.
+export function summarizeScores(rows: (ScoreRow & { quizId: string })[]) {
+  const byQuiz = new Map<string, ScoreRow[]>();
+  for (const row of rows) {
+    const list = byQuiz.get(row.quizId) ?? [];
+    list.push(row);
+    byQuiz.set(row.quizId, list);
+  }
+  return new Map(
+    [...byQuiz].map(([quizId, list]) => [quizId, summarizeAttempts(list)])
+  );
+}
+
 export async function getQuizScores(userId: string, quizIds: string[]) {
-  const scores = new Map<string, QuizScore>();
-  if (quizIds.length === 0) return scores;
+  if (quizIds.length === 0) return new Map<string, QuizScore>();
 
   const rows = await db.query.quizTentatives.findMany({
     where: and(
@@ -42,26 +105,7 @@ export async function getQuizScores(userId: string, quizIds: string[]) {
     orderBy: [desc(quizTentatives.completedAt)],
   });
 
-  for (const row of rows) {
-    const existing = scores.get(row.quizId);
-    if (!existing) {
-      scores.set(row.quizId, {
-        lastScore: row.score,
-        lastTotal: row.totalQuestions,
-        bestScore: row.score,
-        bestTotal: row.totalQuestions,
-        attemptsCount: 1,
-      });
-      continue;
-    }
-    existing.attemptsCount += 1;
-    if (row.score / row.totalQuestions > existing.bestScore / existing.bestTotal) {
-      existing.bestScore = row.score;
-      existing.bestTotal = row.totalQuestions;
-    }
-  }
-
-  return scores;
+  return summarizeScores(rows);
 }
 
 type Executor = Pick<typeof db, "select" | "query">;
@@ -78,7 +122,8 @@ export async function getAttemptStatus(
     exec
       .select({
         score: quizTentatives.score,
-        totalQuestions: quizTentatives.totalQuestions,
+        totalPoints: quizTentatives.totalPoints,
+        status: quizTentatives.status,
       })
       .from(quizTentatives)
       .where(
@@ -95,13 +140,16 @@ export async function getAttemptStatus(
   const extra = extraRow?.extra ?? 0;
   const left = attemptsLeft(quiz.maxAttempts, extra, used);
   const passed = tentatives.some((t) =>
-    isPassing(t.score, t.totalQuestions, quiz.passingScore)
+    isPassingTentative(t, quiz.passingScore)
   );
+  // Une copie attend la correction : pas de nouvelle tentative d'ici là.
+  const pending = tentatives.some((t) => t.status === "a_corriger");
   return {
     used,
     extra,
     left,
     passed,
+    pending,
     showCorrections: canSeeCorrections(quiz, { left, passed }),
   };
 }
@@ -127,38 +175,21 @@ export async function getQuizAttemptsSummary(userId: string) {
     },
   });
 
+  const scores = summarizeScores(rows);
   const byQuizId = new Map<
     string,
-    {
+    QuizScore & {
       quiz: (typeof rows)[number]["quiz"];
-      lastScore: number;
-      lastTotal: number;
       lastCompletedAt: Date;
-      bestScore: number;
-      bestTotal: number;
-      attemptsCount: number;
     }
   >();
-
   for (const row of rows) {
-    const existing = byQuizId.get(row.quizId);
-    if (!existing) {
-      byQuizId.set(row.quizId, {
-        quiz: row.quiz,
-        lastScore: row.score,
-        lastTotal: row.totalQuestions,
-        lastCompletedAt: row.completedAt,
-        bestScore: row.score,
-        bestTotal: row.totalQuestions,
-        attemptsCount: 1,
-      });
-      continue;
-    }
-    existing.attemptsCount += 1;
-    if (row.score / row.totalQuestions > existing.bestScore / existing.bestTotal) {
-      existing.bestScore = row.score;
-      existing.bestTotal = row.totalQuestions;
-    }
+    if (byQuizId.has(row.quizId)) continue;
+    byQuizId.set(row.quizId, {
+      ...scores.get(row.quizId)!,
+      quiz: row.quiz,
+      lastCompletedAt: row.completedAt,
+    });
   }
 
   return Array.from(byQuizId.values()).sort(
@@ -192,45 +223,37 @@ export async function getQuizSubmissionStats(
         });
 
   const uniqueUsersCount = new Set(tentatives.map((t) => t.userId)).size;
+  // Les copies en attente n'ont pas encore de note.
+  const corrected = tentatives.filter((t) => t.status === "corrigee");
   const averagePercent =
-    tentatives.length === 0
+    corrected.length === 0
       ? null
-      : (tentatives.reduce((sum, t) => sum + t.score / t.totalQuestions, 0) /
-          tentatives.length) *
-        100;
+      : corrected.reduce((sum, t) => sum + scorePercent(t.score, t.totalPoints), 0) /
+        corrected.length;
 
   // `tentatives` is already sorted most-recent-first, so the first attempt
   // seen per student is also their last one.
   const byStudent = new Map<
     string,
-    {
+    QuizScore & {
       user: (typeof tentatives)[number]["user"];
       attempts: typeof tentatives;
-      bestScore: number;
-      bestTotal: number;
       lastCompletedAt: Date;
-      attemptsCount: number;
     }
   >();
   for (const t of tentatives) {
     const existing = byStudent.get(t.userId);
-    if (!existing) {
-      byStudent.set(t.userId, {
-        user: t.user,
-        attempts: [t],
-        bestScore: t.score,
-        bestTotal: t.totalQuestions,
-        lastCompletedAt: t.completedAt,
-        attemptsCount: 1,
-      });
+    if (existing) {
+      existing.attempts.push(t);
       continue;
     }
-    existing.attempts.push(t);
-    existing.attemptsCount += 1;
-    if (t.score / t.totalQuestions > existing.bestScore / existing.bestTotal) {
-      existing.bestScore = t.score;
-      existing.bestTotal = t.totalQuestions;
-    }
+    byStudent.set(t.userId, {
+      // Le quiz est fixé : on résume les tentatives de cet étudiant.
+      ...summarizeAttempts(tentatives.filter((x) => x.userId === t.userId)),
+      user: t.user,
+      attempts: [t],
+      lastCompletedAt: t.completedAt,
+    });
   }
 
   return {
@@ -268,11 +291,15 @@ export async function getQuizQuestionStats(
   quizId: string,
   userIds?: string[]
 ) {
-  const questions = await db.query.quizQuestions.findMany({
-    where: eq(quizQuestions.quizId, quizId),
-    orderBy: [asc(quizQuestions.orderIndex)],
-    with: { choix: true },
-  });
+  // Seules les questions corrigées automatiquement ont un « juste ou faux » :
+  // réponses libres et oraux ont une note, lue dans chaque copie.
+  const questions = (
+    await db.query.quizQuestions.findMany({
+      where: eq(quizQuestions.quizId, quizId),
+      orderBy: [asc(quizQuestions.orderIndex)],
+      with: { choix: true },
+    })
+  ).filter((q) => isAutoGraded(q.type));
   if (questions.length === 0) return [];
 
   const tentativeIds =
@@ -328,6 +355,64 @@ export async function getQuizQuestionStats(
   });
 }
 
+// Corrections d'une tentative, telles que l'élève peut les voir.
+export function buildCorrections(
+  questions: {
+    id: string;
+    prompt: string;
+    explanation: string | null;
+    type: QuestionType;
+    points: number;
+    choix: { id: string; label: string; isCorrect: boolean }[];
+  }[],
+  reponses: { questionId: string; choixId: string }[],
+  notees: {
+    questionId: string;
+    answer: string | null;
+    points: number | null;
+    comment: string | null;
+  }[]
+): QuizCorrection[] {
+  const selectedByQuestion = new Map<string, string[]>();
+  for (const reponse of reponses) {
+    const list = selectedByQuestion.get(reponse.questionId) ?? [];
+    list.push(reponse.choixId);
+    selectedByQuestion.set(reponse.questionId, list);
+  }
+  const noteeByQuestion = new Map(notees.map((n) => [n.questionId, n]));
+
+  return questions.map((q) => {
+      const selected = selectedByQuestion.get(q.id) ?? [];
+      const notee = noteeByQuestion.get(q.id);
+      let awardedPoints: number | null = notee?.points ?? null;
+      if (isAutoGraded(q.type)) {
+        const correctIds = new Set(
+          q.choix.filter((c) => c.isCorrect).map((c) => c.id)
+        );
+        const isCorrect =
+          selected.length === correctIds.size &&
+          selected.every((id) => correctIds.has(id));
+        awardedPoints = isCorrect ? q.points : 0;
+      }
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        explanation: q.explanation,
+        type: q.type,
+        points: q.points,
+        selectedChoixIds: selected,
+        choix: q.choix.map((c) => ({
+          id: c.id,
+          label: c.label,
+          isCorrect: c.isCorrect,
+        })),
+        answer: notee?.answer ?? null,
+        awardedPoints,
+        comment: notee?.comment ?? null,
+      };
+    });
+}
+
 export async function getTentativeDetail(tentativeId: string, userId: string) {
   const tentative = await db.query.quizTentatives.findFirst({
     where: and(
@@ -337,6 +422,7 @@ export async function getTentativeDetail(tentativeId: string, userId: string) {
     with: {
       quiz: true,
       reponses: true,
+      reponsesNotees: true,
     },
   });
   if (!tentative) return null;
@@ -349,39 +435,47 @@ export async function getTentativeDetail(tentativeId: string, userId: string) {
     },
   });
 
-  const selectedByQuestion = new Map<string, string[]>();
-  for (const reponse of tentative.reponses) {
-    const list = selectedByQuestion.get(reponse.questionId) ?? [];
-    list.push(reponse.choixId);
-    selectedByQuestion.set(reponse.questionId, list);
-  }
-
-  const corrections: QuizCorrection[] = questions.map((q) => ({
-    questionId: q.id,
-    prompt: q.prompt,
-    explanation: q.explanation,
-    selectedChoixIds: selectedByQuestion.get(q.id) ?? [],
-    choix: q.choix.map((c) => ({
-      id: c.id,
-      label: c.label,
-      isCorrect: c.isCorrect,
-    })),
-  }));
+  const corrections = buildCorrections(
+    questions,
+    tentative.reponses,
+    tentative.reponsesNotees
+  );
 
   return { tentative, corrections };
 }
 
-// Nombre de tentatives qui ont répondu à chaque question du quiz : retirer
-// une question efface ces réponses, l'éditeur prévient avant.
+// Nombre de tentatives qui ont répondu à chaque question du quiz (choix
+// cochés, réponse libre ou note d'oral) : retirer une question efface ces
+// réponses, l'éditeur prévient avant.
 export async function getAnsweredQuestionCounts(quizId: string) {
-  const rows = await db
-    .select({
-      questionId: quizReponses.questionId,
-      tentatives: countDistinct(quizReponses.tentativeId),
-    })
-    .from(quizReponses)
-    .innerJoin(quizQuestions, eq(quizQuestions.id, quizReponses.questionId))
-    .where(eq(quizQuestions.quizId, quizId))
-    .groupBy(quizReponses.questionId);
-  return Object.fromEntries(rows.map((r) => [r.questionId, r.tentatives]));
+  const [choixRows, noteeRows] = await Promise.all([
+    db
+      .select({
+        questionId: quizReponses.questionId,
+        tentativeId: quizReponses.tentativeId,
+      })
+      .from(quizReponses)
+      .innerJoin(quizQuestions, eq(quizQuestions.id, quizReponses.questionId))
+      .where(eq(quizQuestions.quizId, quizId)),
+    db
+      .select({
+        questionId: quizReponsesNotees.questionId,
+        tentativeId: quizReponsesNotees.tentativeId,
+      })
+      .from(quizReponsesNotees)
+      .innerJoin(
+        quizQuestions,
+        eq(quizQuestions.id, quizReponsesNotees.questionId)
+      )
+      .where(eq(quizQuestions.quizId, quizId)),
+  ]);
+  const byQuestion = new Map<string, Set<string>>();
+  for (const r of [...choixRows, ...noteeRows]) {
+    const set = byQuestion.get(r.questionId) ?? new Set<string>();
+    set.add(r.tentativeId);
+    byQuestion.set(r.questionId, set);
+  }
+  return Object.fromEntries(
+    [...byQuestion].map(([questionId, set]) => [questionId, set.size])
+  );
 }

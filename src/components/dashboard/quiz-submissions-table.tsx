@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 
 import { GrantAttemptButton } from "@/components/dashboard/grant-attempt-button";
 import { Badge } from "@/components/ui/badge";
@@ -18,13 +19,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { attemptsLeft } from "@/lib/quiz-attempts";
+import { attemptsLeft, isPassing } from "@/lib/quiz-attempts";
+import { formatScore } from "@/lib/quiz-grading";
 import { cn } from "@/lib/utils";
 
 type Attempt = {
   id: string;
   score: number;
-  totalQuestions: number;
+  totalPoints: number;
+  status: "corrigee" | "a_corriger";
   completedAt: Date;
 };
 
@@ -35,6 +38,8 @@ type StudentRow = {
   bestTotal: number;
   lastCompletedAt: Date;
   attemptsCount: number;
+  correctedCount: number;
+  pendingCount: number;
 };
 
 function ScoreBadge({
@@ -46,7 +51,7 @@ function ScoreBadge({
   total: number;
   passingScore: number;
 }) {
-  const passed = (score / total) * 100 >= passingScore;
+  const passed = isPassing(score, total, passingScore);
   return (
     <Badge
       className={cn(
@@ -55,7 +60,7 @@ function ScoreBadge({
           : "bg-destructive text-white"
       )}
     >
-      {score}/{total}
+      {formatScore(score, total)}
     </Badge>
   );
 }
@@ -113,11 +118,18 @@ export function QuizSubmissionsTable({
             >
               <TableCell>{s.user.fullName ?? s.user.email}</TableCell>
               <TableCell>
-                <ScoreBadge
-                  score={s.bestScore}
-                  total={s.bestTotal}
-                  passingScore={passingScore}
-                />
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  {s.correctedCount > 0 && (
+                    <ScoreBadge
+                      score={s.bestScore}
+                      total={s.bestTotal}
+                      passingScore={passingScore}
+                    />
+                  )}
+                  {s.pendingCount > 0 && (
+                    <Badge variant="outline">À corriger</Badge>
+                  )}
+                </span>
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {s.attemptsCount}
@@ -173,11 +185,20 @@ export function QuizSubmissionsTable({
                     timeStyle: "short",
                   })}
                 </span>
-                <ScoreBadge
-                  score={a.score}
-                  total={a.totalQuestions}
-                  passingScore={passingScore}
-                />
+                {a.status === "a_corriger" ? (
+                  <Link
+                    href={`/dashboard/corrections/${a.id}`}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Corriger la copie
+                  </Link>
+                ) : (
+                  <ScoreBadge
+                    score={a.score}
+                    total={a.totalPoints}
+                    passingScore={passingScore}
+                  />
+                )}
               </div>
             ))}
           </div>

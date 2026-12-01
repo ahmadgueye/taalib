@@ -54,7 +54,10 @@ export async function getQuizWithQuestions(id: string) {
 // Réservé à la page publique "passer le quiz" : ne projette jamais
 // `isCorrect`, pour que la bonne réponse ne transite jamais vers le
 // navigateur avant la soumission (la correction se fait côté serveur dans
-// lib/actions/quiz-tentatives.ts).
+// lib/actions/quiz-tentatives.ts). Pour la même raison, le corrigé d'une
+// réponse libre ne sort pas : seul le descriptif d'un critère de grille est
+// montré. Les questions d'oral d'un critère (`preparation`) ne sont jamais
+// lues ici.
 export async function getQuizForAttempt(id: string) {
   const result = await db.query.quiz.findFirst({
     where: and(eq(quiz.id, id), eq(quiz.status, "published")),
@@ -62,7 +65,13 @@ export async function getQuizForAttempt(id: string) {
       thematique: { with: { cours: true } },
       questions: {
         orderBy: [asc(quizQuestions.orderIndex)],
-        columns: { id: true, prompt: true, type: true },
+        columns: {
+          id: true,
+          prompt: true,
+          type: true,
+          points: true,
+          explanation: true,
+        },
         with: {
           choix: {
             orderBy: (choix, { asc }) => [asc(choix.orderIndex)],
@@ -72,6 +81,13 @@ export async function getQuizForAttempt(id: string) {
       },
     },
   });
+  if (!result) return null;
 
-  return result ?? null;
+  return {
+    ...result,
+    questions: result.questions.map((q) => ({
+      ...q,
+      explanation: q.type === "critere_oral" ? q.explanation : null,
+    })),
+  };
 }

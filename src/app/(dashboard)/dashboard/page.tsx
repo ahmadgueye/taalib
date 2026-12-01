@@ -34,6 +34,7 @@ import {
 } from "@/lib/db/schema";
 import { getClassesWatchlist } from "@/lib/db/queries/class-progress";
 import { getAllClasses } from "@/lib/db/queries/classes";
+import { countPendingCopies } from "@/lib/db/queries/corrections";
 import {
   getDashboardTodo,
   getRecentEdits,
@@ -120,6 +121,7 @@ export default async function DashboardHomePage() {
     [quizCount],
     [seancesCount],
     [hadithsCount],
+    pendingCopies,
   ] = await Promise.all([
     getDashboardTodo(),
     getRecentEdits(8),
@@ -132,9 +134,15 @@ export default async function DashboardHomePage() {
     db.select({ value: count() }).from(quiz),
     db.select({ value: count() }).from(seances),
     db.select({ value: count() }).from(hadiths),
+    isAdmin ? countPendingCopies() : Promise.resolve(0),
   ]);
 
   const todoItems = [
+    {
+      count: pendingCopies,
+      label: `${plural(pendingCopies, "copie")} à corriger`,
+      href: "/dashboard/corrections",
+    },
     {
       count: todo.draftRessources,
       label: `${plural(todo.draftRessources, "ressource")} en brouillon`,

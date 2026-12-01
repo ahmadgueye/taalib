@@ -22,7 +22,13 @@ vi.mock("@anthropic-ai/sdk/helpers/beta/zod", () => ({
 
 import Anthropic from "@anthropic-ai/sdk";
 
-import { generateQuestions, keepValidQuestions } from "@/lib/quiz-generation";
+import { formatOralQuestions } from "@/lib/oral-preparation";
+import {
+  generateOral,
+  generateQuestions,
+  keepValidOral,
+  keepValidQuestions,
+} from "@/lib/quiz-generation";
 
 const lessons = [{ title: "Les piliers", content: "L'islam a cinq piliers." }];
 
@@ -127,7 +133,7 @@ describe("generateQuestions", () => {
     });
     expect(
       await generateQuestions({ lessons, count: 5, instructions: "" })
-    ).toEqual({ error: "Le modèle a refusé de générer ces questions." });
+    ).toEqual({ error: "Le modèle a refusé de générer ce contenu." });
   });
 
   it("turns API errors into a message", async () => {
@@ -148,5 +154,137 @@ describe("generateQuestions", () => {
       })
     ).toEqual({ error: "Les leçons choisies sont vides." });
     expect(mocks.parse).not.toHaveBeenCalled();
+  });
+});
+
+const oralOutput = {
+  consignes: " Révise la sourate. ",
+  criteres: [
+    {
+      libelle: "Compréhension",
+      descriptif: "Explique le sens.",
+      points: 10,
+      questions: [
+        { question: " Que demande Al-Falaq ? ", reponse: "La protection." },
+        { question: " ", reponse: "Vide" },
+      ],
+    },
+    { libelle: "Récitation", descriptif: "Sans erreur.", points: 10, questions: [] },
+    { libelle: "Barème faux", descriptif: "", points: 2.25, questions: [] },
+  ],
+};
+
+const myGrid = [
+  { prompt: "Sens", explanation: "" },
+  { prompt: "Tajwid", explanation: "Sans faute." },
+];
+
+describe("keepValidOral", () => {
+  it("keeps a new grid with half points and clean questions", () => {
+    const result = keepValidOral(
+      oralOutput,
+      { consignes: true, grille: true },
+      []
+    );
+    expect(result.consignes).toBe("Révise la sourate.");
+    expect(result.criteria.map((c) => c.prompt)).toEqual([
+      "Compréhension",
+      "Récitation",
+    ]);
+    expect(result.criteria[0].questions).toEqual([
+      { question: "Que demande Al-Falaq ?", answer: "La protection." },
+    ]);
+  });
+
+  it("puts the questions in the teacher's own criteria, in order", () => {
+    const result = keepValidOral(
+      oralOutput,
+      { consignes: false, grille: false },
+      myGrid
+    );
+    expect(result.consignes).toBeNull();
+    expect(result.criteria.map((c) => c.prompt)).toEqual(["Sens", "Tajwid"]);
+    expect(result.criteria[0].questions).toHaveLength(1);
+    expect(result.criteria[1].questions).toEqual([]);
+  });
+});
+
+describe("formatOralQuestions", () => {
+  it("numbers the questions with their expected answer", () => {
+    expect(
+      formatOralQuestions([
+        { question: "Q1 ?", answer: "R1" },
+        { question: "Q2 ?", answer: "" },
+      ])
+    ).toBe("1. Q1 ?\n→ R1\n\n2. Q2 ?");
+  });
+});
+
+describe("generateOral", () => {
+  const ok = {
+    stop_reason: "end_turn",
+    parsed_output: oralOutput,
+    usage: { input_tokens: 0, output_tokens: 0 },
+  };
+
+  it("asks for a new grid and no instructions", async () => {
+    mocks.parse.mockResolvedValue(ok);
+    const result = await generateOral({
+      lessons,
+      count: 6,
+      parts: { consignes: false, grille: true },
+      existing: [],
+      instructions: "",
+    });
+    expect("error" in result).toBe(false);
+    const content = mocks.parse.mock.calls[0][0].messages[0].content;
+    expect(content).toContain("Prépare une évaluation orale sur cette leçon");
+    expect(content).toContain("avec 6 questions en tout");
+    expect(content).toContain("Propose la grille de critères.");
+    expect(content).toContain("Laisse les consignes vides.");
+  });
+
+  it("gives the model the teacher's grid to keep", async () => {
+    mocks.parse.mockResolvedValue(ok);
+    await generateOral({
+      lessons,
+      count: 4,
+      parts: { consignes: true, grille: false },
+      existing: myGrid,
+      instructions: "",
+    });
+    const content = mocks.parse.mock.calls[0][0].messages[0].content;
+    expect(content).toContain("Prépare une évaluation orale");
+    expect(content).toContain("1. Sens\n2. Tajwid — Sans faute.");
+    expect(content).toContain("Écris aussi les consignes");
+  });
+
+  it("needs a criterion when the grid is kept", async () => {
+    expect(
+      await generateOral({
+        lessons,
+        count: 3,
+        parts: { consignes: false, grille: false },
+        existing: [],
+        instructions: "",
+      })
+    ).toEqual({ error: "Ajoute d'abord un critère, ou coche « La grille »." });
+    expect(mocks.parse).not.toHaveBeenCalled();
+  });
+
+  it("fails when the new grid is unusable", async () => {
+    mocks.parse.mockResolvedValue({
+      ...ok,
+      parsed_output: { ...oralOutput, criteres: [] },
+    });
+    expect(
+      await generateOral({
+        lessons,
+        count: 3,
+        parts: { consignes: true, grille: true },
+        existing: [],
+        instructions: "",
+      })
+    ).toEqual({ error: "La grille générée est inexploitable. Réessaie." });
   });
 });

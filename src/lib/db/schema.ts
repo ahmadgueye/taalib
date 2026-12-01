@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -32,6 +33,18 @@ export const coursStatusEnum = pgEnum("cours_status", [
 export const questionTypeEnum = pgEnum("question_type", [
   "qcm",
   "vrai_faux",
+  // Corrigée par l'admin (copie « à corriger »).
+  "reponse_libre",
+  // Évaluation orale : critère de la grille de notation.
+  "critere_oral",
+]);
+// `ecrit` (« Contrôle des connaissances ») : passé sur la plateforme.
+// `oral` (« Évaluation orale », oral en direct ou vidéo de lecture) : passé
+// hors plateforme et noté par l'admin sur une grille.
+export const quizFormatEnum = pgEnum("quiz_format", ["ecrit", "oral"]);
+export const tentativeStatusEnum = pgEnum("tentative_status", [
+  "corrigee",
+  "a_corriger",
 ]);
 export const memorizationStatusEnum = pgEnum("memorization_status", [
   "en_cours",
@@ -144,6 +157,7 @@ export const quiz = pgTable("quiz", {
   description: text("description"),
   status: ressourceStatusEnum("status").notNull().default("published"),
   passingScore: integer("passing_score").notNull().default(80),
+  format: quizFormatEnum("format").notNull().default("ecrit"),
   // Nombre de tentatives par étudiant ; null = illimité.
   maxAttempts: integer("max_attempts"),
   // Avec une limite : la correction détaillée n'est montrée qu'une fois le
@@ -166,7 +180,16 @@ export const quizQuestions = pgTable("quiz_questions", {
   orderIndex: integer("order_index").notNull().default(0),
   prompt: text("prompt").notNull(),
   type: questionTypeEnum("type").notNull(),
+  // Pour une réponse libre ou un critère : le corrigé / le descriptif, montré
+  // à l'élève une fois noté.
   explanation: text("explanation"),
+  // Critère d'oral : les questions que l'admin posera pour ce critère, avec
+  // les réponses attendues. Jamais montrées à l'élève.
+  preparation: text("preparation"),
+  // Barème : 1 pour un QCM ou un Vrai/Faux, au demi-point sinon.
+  points: numeric("points", { precision: 5, scale: 1, mode: "number" })
+    .notNull()
+    .default(1),
 });
 
 export const quizChoix = pgTable("quiz_choix", {
@@ -187,8 +210,22 @@ export const quizTentatives = pgTable("quiz_tentatives", {
   userId: uuid("user_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
-  score: integer("score").notNull(),
-  totalQuestions: integer("total_questions").notNull(),
+  // Points obtenus sur `totalPoints` (1 point par question avant les barèmes).
+  // Tant que la tentative est `a_corriger`, `score` ne compte que la partie
+  // corrigée automatiquement.
+  score: numeric("score", { precision: 6, scale: 1, mode: "number" }).notNull(),
+  totalPoints: numeric("total_points", {
+    precision: 6,
+    scale: 1,
+    mode: "number",
+  }).notNull(),
+  status: tentativeStatusEnum("status").notNull().default("corrigee"),
+  // Commentaire global de l'admin (copie ou oral).
+  comment: text("comment"),
+  gradedBy: uuid("graded_by").references(() => profiles.id, {
+    onDelete: "set null",
+  }),
+  gradedAt: timestamp("graded_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -229,6 +266,26 @@ export const quizReponses = pgTable(
       .references(() => quizChoix.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.tentativeId, table.choixId] })]
+);
+
+// Ce que l'admin note à la main : réponses libres d'une copie, critères et
+// critères d'une évaluation orale.
+export const quizReponsesNotees = pgTable(
+  "quiz_reponses_notees",
+  {
+    tentativeId: uuid("tentative_id")
+      .notNull()
+      .references(() => quizTentatives.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => quizQuestions.id, { onDelete: "cascade" }),
+    // Réponse libre de l'élève ; null pour un critère.
+    answer: text("answer"),
+    // null : pas encore noté (copie en attente).
+    points: numeric("points", { precision: 5, scale: 1, mode: "number" }),
+    comment: text("comment"),
+  },
+  (table) => [primaryKey({ columns: [table.tentativeId, table.questionId] })]
 );
 
 export const hadiths = pgTable("hadiths", {
@@ -645,6 +702,21 @@ export const quizTentativesRelations = relations(
       references: [profiles.id],
     }),
     reponses: many(quizReponses),
+    reponsesNotees: many(quizReponsesNotees),
+  })
+);
+
+export const quizReponsesNoteesRelations = relations(
+  quizReponsesNotees,
+  ({ one }) => ({
+    tentative: one(quizTentatives, {
+      fields: [quizReponsesNotees.tentativeId],
+      references: [quizTentatives.id],
+    }),
+    question: one(quizQuestions, {
+      fields: [quizReponsesNotees.questionId],
+      references: [quizQuestions.id],
+    }),
   })
 );
 
