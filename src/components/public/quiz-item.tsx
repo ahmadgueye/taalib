@@ -3,12 +3,20 @@ import { HelpCircle, Hourglass } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { isPassing } from "@/lib/quiz-attempts";
+import {
+  formatScore,
+  isTeacherGraded,
+  formatLabel,
+  type QuizFormat,
+} from "@/lib/quiz-grading";
 
 export function QuizItem({
   id,
   title,
   description,
   questionCount,
+  format = "ecrit",
   passingScore,
   score,
   locked = false,
@@ -18,12 +26,15 @@ export function QuizItem({
   description: string | null;
   questionCount: number;
   passingScore: number;
+  format?: QuizFormat;
   score?: {
     lastScore: number;
     lastTotal: number;
     bestScore: number;
     bestTotal: number;
     attemptsCount: number;
+    correctedCount: number;
+    pendingCount: number;
   };
   // Pas encore débloqué : titre seulement, sans lien.
   locked?: boolean;
@@ -43,9 +54,10 @@ export function QuizItem({
     );
   }
 
-  const passed = score
-    ? (score.bestScore / score.bestTotal) * 100 >= passingScore
-    : false;
+  const graded = !!score && score.correctedCount > 0;
+  const passed =
+    graded && isPassing(score.bestScore, score.bestTotal, passingScore);
+  const teacher = isTeacherGraded(format);
 
   return (
     <Link
@@ -58,23 +70,31 @@ export function QuizItem({
           {title}
         </span>
         <Badge
-          variant={score ? "default" : "outline"}
+          variant={graded ? "default" : "outline"}
           className={cn(
-            score &&
+            graded &&
               (passed
                 ? "bg-emerald-600 text-white dark:bg-emerald-500"
                 : "bg-destructive text-white")
           )}
         >
-          {score ? `${score.lastScore}/${score.lastTotal}` : "Non commencé"}
+          {graded
+            ? formatScore(score.bestScore, score.bestTotal)
+            : score && score.pendingCount > 0
+              ? "En correction"
+              : teacher
+                ? "À préparer"
+                : "Non commencé"}
         </Badge>
       </div>
       {description && (
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        {questionCount} question{questionCount > 1 ? "s" : ""}
-        {score && score.attemptsCount > 1
+        {teacher
+          ? formatLabel(format)
+          : `${formatLabel(format)} · ${questionCount} question${questionCount > 1 ? "s" : ""}`}
+        {!teacher && score && score.attemptsCount > 1
           ? ` · ${score.attemptsCount} tentatives`
           : ""}
       </p>

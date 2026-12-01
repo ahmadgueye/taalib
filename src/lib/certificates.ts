@@ -39,10 +39,18 @@ function plural(n: number, singular: string, pluralForm: string) {
   return `${n} ${n > 1 ? pluralForm : singular}`;
 }
 
-// « 12 leçons lues et 3 quiz réussis », sans la partie quiz si la thématique
-// n'en avait pas.
-export function validationSummary(lessons: number, quizzes: number) {
+// « 12 leçons lues et 3 évaluations réussies » (quiz, copies,
+// évaluations orales), sans la partie évaluations si la thématique n'en avait pas.
+export function validationSummary(lessons: number, evaluations: number) {
   const parts = [plural(lessons, "leçon lue", "leçons lues")];
-  if (quizzes > 0) parts.push(plural(quizzes, "quiz réussi", "quiz réussis"));
+  if (evaluations > 0) {
+    parts.push(
+      plural(evaluations, "évaluation réussie", "évaluations réussies")
+    );
+  }
   return parts.join(" et ");
+}
+
+export function evaluationsLabel(n: number) {
+  return plural(n, "évaluation réussie", "évaluations réussies");
 }

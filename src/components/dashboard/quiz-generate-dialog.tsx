@@ -22,9 +22,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  generateOralPreparation,
   generateQuizQuestions,
   listQuizSources,
 } from "@/lib/actions/quiz-generation";
+import type {
+  ExistingCriterion,
+  OralGenerationResult,
+  OralParts,
+} from "@/lib/quiz-generation";
+import { formatPoints } from "@/lib/quiz-grading";
 import {
   ANTHROPIC_BILLING_URL,
   estimateGenerationCost,
@@ -33,6 +40,22 @@ import {
 import type { ImportedQuestion } from "@/lib/quiz-import";
 
 type Source = Awaited<ReturnType<typeof listQuizSources>>[number];
+
+// Avec les parties demandées : sans grille, les questions vont dans les
+// critères actuels.
+export type GeneratedOral = Exclude<OralGenerationResult, { error: string }> & {
+  parts: OralParts;
+};
+
+// Évaluation orale : on génère sa préparation au lieu de questions de quiz.
+type OralMode = {
+  // Cochés au départ : consignes et grille encore vides.
+  defaults: OralParts;
+  // Grille actuelle : l'IA y range ses questions si « La grille » est
+  // décochée.
+  existing: ExistingCriterion[];
+  onImport: (result: GeneratedOral) => void;
+};
 
 // Liste des questions reconnues ou générées, avant de les ajouter à l'éditeur.
 export function ImportedQuestionList({
@@ -57,18 +80,21 @@ export function ImportedQuestionList({
 }
 
 // Génère des questions avec Claude à partir des leçons écrites de la
-// thématique du quiz. Rien n'est enregistré : les questions s'ajoutent à
-// l'éditeur pour être relues.
+// thématique du quiz (ou, pour un oral, ses questions à poser, ses consignes
+// et sa grille). Rien n'est enregistré : tout s'ajoute à l'éditeur pour être
+// relu.
 export function GenerateDialog({
   open,
   onOpenChange,
   thematiqueId,
   onImport,
+  oral,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   thematiqueId: string;
   onImport: (questions: ImportedQuestion[]) => void;
+  oral?: OralMode;
 }) {
   const [sources, setSources] = useState<Source[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -79,6 +105,12 @@ export function GenerateDialog({
     dropped: number;
     cost: number;
   } | null>(null);
+  const [oralResult, setOralResult] = useState<GeneratedOral | null>(null);
+  // Choix de l'admin ; tant qu'il n'a rien touché, les valeurs par défaut
+  // de l'éditeur (relues à chaque ouverture).
+  const [partsChoice, setPartsChoice] = useState<OralParts | null>(null);
+  const parts = partsChoice ??
+    oral?.defaults ?? { consignes: true, grille: true };
   const [error, setError] = useState<string | null>(null);
   const [loadingSources, startLoadingSources] = useTransition();
   const [generating, startGenerating] = useTransition();
@@ -96,6 +128,8 @@ export function GenerateDialog({
   function reset() {
     setSources(null);
     setResult(null);
+    setOralResult(null);
+    setPartsChoice(null);
     setError(null);
     setInstructions("");
   }
@@ -112,7 +146,21 @@ export function GenerateDialog({
   function generate() {
     setError(null);
     setResult(null);
+    setOralResult(null);
     startGenerating(async () => {
+      if (oral) {
+        const res = await generateOralPreparation({
+          thematiqueId,
+          ressourceIds: [...selected],
+          count,
+          instructions,
+          ...parts,
+          existing: parts.grille ? [] : oral.existing,
+        });
+        if ("error" in res) setError(res.error);
+        else setOralResult({ ...res, parts });
+        return;
+      }
       const res = await generateQuizQuestions({
         thematiqueId,
         ressourceIds: [...selected],
@@ -139,10 +187,14 @@ export function GenerateDialog({
     >
       <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Générer des questions</DialogTitle>
+          <DialogTitle>
+            {oral ? "Préparer avec l'IA" : "Générer des questions"}
+          </DialogTitle>
           <DialogDescription>
-            Claude écrit des questions à partir des leçons écrites de la
-            thématique. Tu les relis avant d&apos;enregistrer.{" "}
+            {oral
+              ? "Claude écrit tes questions à poser, et si tu le veux les consignes et la grille, à partir des leçons écrites de la thématique."
+              : "Claude écrit des questions à partir des leçons écrites de la thématique."}{" "}
+            Tu relis avant d&apos;enregistrer.{" "}
             <a
               href={ANTHROPIC_BILLING_URL}
               target="_blank"
@@ -192,7 +244,7 @@ export function GenerateDialog({
             </Field>
             <Field>
               <FieldLabel htmlFor="generate-count">
-                Nombre de questions
+                {oral ? "Nombre de questions à poser" : "Nombre de questions"}
               </FieldLabel>
               <Input
                 id="generate-count"
@@ -205,6 +257,36 @@ export function GenerateDialog({
               />
               <FieldDescription>Entre 3 et 20.</FieldDescription>
             </Field>
+            {oral && (
+              <Field>
+                <FieldLabel>Générer aussi</FieldLabel>
+                <div className="flex flex-col gap-2">
+                  {(
+                    [
+                      ["consignes", "Les consignes pour l'élève"],
+                      ["grille", "La grille de critères"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={parts[key]}
+                        onCheckedChange={(value) =>
+                          setPartsChoice({ ...parts, [key]: value === true })
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <FieldDescription>
+                  Remplacent les consignes et la grille actuelles. Sans
+                  grille, les questions se rangent dans tes critères.
+                </FieldDescription>
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="generate-instructions">Consigne</FieldLabel>
               <Textarea
@@ -221,14 +303,18 @@ export function GenerateDialog({
             <div className="flex flex-wrap items-center gap-3">
               <Button
                 type="button"
-                variant={result ? "outline" : "default"}
+                variant={result || oralResult ? "outline" : "default"}
                 className="w-fit"
                 loading={generating}
                 disabled={selected.size === 0}
                 onClick={generate}
               >
                 <Sparkles className="size-4" />
-                {generating ? "Génération…" : result ? "Régénérer" : "Générer"}
+                {generating
+                  ? "Génération…"
+                  : result || oralResult
+                    ? "Régénérer"
+                    : "Générer"}
               </Button>
               <span className="text-sm text-muted-foreground">
                 {generating
@@ -241,6 +327,61 @@ export function GenerateDialog({
             </div>
             {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
+        )}
+
+        {oral && oralResult && (
+          <div className="flex flex-col gap-3 border-t pt-4 text-sm">
+            <p className="font-medium">
+              {(() => {
+                const n = oralResult.criteria.reduce(
+                  (sum, c) => sum + c.questions.length,
+                  0
+                );
+                return `${n} question${n > 1 ? "s" : ""} à poser`;
+              })()}
+              {oralResult.consignes && ", les consignes"}
+              {oralResult.parts.grille &&
+                ` et ${oralResult.criteria.length} critères`}
+              .{" "}
+              <span className="font-normal text-muted-foreground">
+                Coût réel : {formatCost(oralResult.cost)}.
+              </span>
+            </p>
+            <ul className="flex flex-col gap-2">
+              {oralResult.criteria.map((c, i) => (
+                <li key={i}>
+                  <span className="font-medium">{c.prompt}</span>
+                  {oralResult.parts.grille && (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      ({formatPoints(c.points)} pt)
+                    </span>
+                  )}
+                  {c.questions.length === 0 ? (
+                    <p className="text-muted-foreground">Sans question.</p>
+                  ) : (
+                    <ol className="list-decimal pl-5 text-muted-foreground">
+                      {c.questions.map((q, j) => (
+                        <li key={j} className="truncate">
+                          {q.question}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Button
+              type="button"
+              className="mt-1 w-fit"
+              onClick={() => {
+                oral.onImport(oralResult);
+                reset();
+              }}
+            >
+              Ajouter à l&apos;évaluation
+            </Button>
+          </div>
         )}
 
         {result && (

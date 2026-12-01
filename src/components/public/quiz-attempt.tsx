@@ -3,22 +3,26 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Hourglass } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import { QuizCorrections } from "@/components/public/quiz-corrections";
 import { QuizResultCard } from "@/components/public/quiz-result-card";
 import {
   submitQuizAttempt,
   type SubmitQuizResult,
 } from "@/lib/actions/quiz-tentatives";
+import { formatPoints } from "@/lib/quiz-grading";
 import { cn } from "@/lib/utils";
 
 type Choix = { id: string; label: string };
 type Question = {
   id: string;
   prompt: string;
-  type: "qcm" | "vrai_faux";
+  type: "qcm" | "vrai_faux" | "reponse_libre";
+  points: number;
   choix: Choix[];
 };
 
@@ -33,18 +37,24 @@ export function QuizAttempt({
   questions,
   previewGrade,
   locked = false,
+  pendingCopy = false,
 }: {
   quizId: string;
   questions: Question[];
   // Plus de tentative : le résultat de la dernière reste affiché s'il vient
   // d'être obtenu, sinon un message remplace le quiz.
   locked?: boolean;
+  // Une copie attend sa correction : pas de nouvelle tentative d'ici là.
+  pendingCopy?: boolean;
   // Aperçu du dashboard : corrige sur place, sans rien enregistrer.
   previewGrade?: (
-    answers: Map<string, Set<string>>
-  ) => Pick<QuizResult, "score" | "corrections">;
+    answers: Map<string, Set<string>>,
+    texts: Map<string, string>
+  ) => Pick<QuizResult, "score" | "total" | "pending" | "corrections">;
 }) {
   const [answers, setAnswers] = useState<Record<string, Set<string>>>({});
+  // Réponses libres, corrigées par l'enseignant.
+  const [texts, setTexts] = useState<Record<string, string>>({});
   const [result, setResult] = useState<ResultView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState<Set<string>>(new Set());
@@ -60,9 +70,11 @@ export function QuizAttempt({
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [result]);
 
-  const answeredCount = questions.filter(
-    (q) => (answers[q.id]?.size ?? 0) > 0
-  ).length;
+  const isAnswered = (q: Question) =>
+    q.type === "reponse_libre"
+      ? (texts[q.id]?.trim().length ?? 0) > 0
+      : (answers[q.id]?.size ?? 0) > 0;
+  const answeredCount = questions.filter(isAnswered).length;
 
   function clearMissing(questionId: string) {
     setMissing((prev) => {
@@ -83,6 +95,11 @@ export function QuizAttempt({
     });
   }
 
+  function setText(questionId: string, value: string) {
+    clearMissing(questionId);
+    setTexts((prev) => ({ ...prev, [questionId]: value }));
+  }
+
   // Vrai/faux : une seule réponse possible.
   function selectChoix(questionId: string, choixId: string) {
     clearMissing(questionId);
@@ -93,7 +110,7 @@ export function QuizAttempt({
     event.preventDefault();
     setError(null);
 
-    const unanswered = questions.filter((q) => !answers[q.id]?.size);
+    const unanswered = questions.filter((q) => !isAnswered(q));
     if (unanswered.length > 0) {
       setMissing(new Set(unanswered.map((q) => q.id)));
       setError(
@@ -109,11 +126,13 @@ export function QuizAttempt({
     }
 
     if (previewGrade) {
-      const graded = previewGrade(new Map(Object.entries(answers)));
+      const graded = previewGrade(
+        new Map(Object.entries(answers)),
+        new Map(Object.entries(texts))
+      );
       setResult({
         ...graded,
         tentativeId: "",
-        total: questions.length,
         showCorrections: true,
         attemptsLeft: null,
         passed: false,
@@ -127,6 +146,7 @@ export function QuizAttempt({
       const payload = questions.map((q) => ({
         questionId: q.id,
         choixIds: [...(answers[q.id] ?? [])],
+        ...(q.type === "reponse_libre" ? { text: texts[q.id] ?? "" } : {}),
       }));
       const res = await submitQuizAttempt(quizId, payload);
       if ("error" in res) {
@@ -141,6 +161,7 @@ export function QuizAttempt({
 
   function restart() {
     setAnswers({});
+    setTexts({});
     setResult(null);
     setError(null);
     setMissing(new Set());
@@ -152,6 +173,7 @@ export function QuizAttempt({
         <QuizResultCard
           score={result.score}
           total={result.total}
+          pending={result.pending}
           passingScore={result.passingScore}
           attemptPassed={result.attemptPassed}
           quizPassed={result.passed}
@@ -159,7 +181,9 @@ export function QuizAttempt({
         />
 
         <div className="mt-4 flex flex-wrap gap-3">
-          {result.attemptsLeft !== 0 && (
+          {/* Une copie en correction bloque une nouvelle tentative (sauf
+              dans l'aperçu). */}
+          {result.attemptsLeft !== 0 && (!result.pending || previewGrade) && (
             <Button variant="outline" onClick={restart}>
               Recommencer
             </Button>
@@ -177,12 +201,32 @@ export function QuizAttempt({
         <div className="mt-6">
           {result.showCorrections ? (
             <QuizCorrections corrections={result.corrections} />
+          ) : result.pending ? (
+            <p className="text-sm text-muted-foreground">
+              Ta note et la correction apparaîtront dans ton historique dès que
+              ton enseignant aura corrigé ta copie.
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">
               La correction détaillée sera disponible quand tu auras réussi le
               quiz ou utilisé toutes tes tentatives.
             </p>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  if (pendingCopy) {
+    return (
+      <div className="mt-8 flex items-start gap-3 rounded-lg border p-4 text-sm">
+        <Hourglass className="mt-0.5 size-4 shrink-0 text-chart-1" aria-hidden />
+        <div>
+          <p className="font-medium">Ta copie est en cours de correction.</p>
+          <p className="mt-1 text-muted-foreground">
+            Ton enseignant corrige tes réponses rédigées. Tu pourras voir ta
+            note dans ton historique, puis recommencer si besoin.
+          </p>
         </div>
       </div>
     );
@@ -237,13 +281,14 @@ export function QuizAttempt({
         const isMissing = missing.has(question.id);
         const selected = answers[question.id];
         const isTrueFalse = question.type === "vrai_faux";
+        const isFree = question.type === "reponse_libre";
         return (
           <div
             key={question.id}
             ref={(el) => {
               questionRefs.current[question.id] = el;
             }}
-            role={isTrueFalse ? "radiogroup" : "group"}
+            role={isTrueFalse ? "radiogroup" : isFree ? undefined : "group"}
             aria-labelledby={`q-${question.id}`}
             className={cn(
               "scroll-mt-24 border-b pb-6 transition-colors",
@@ -253,16 +298,34 @@ export function QuizAttempt({
             <p id={`q-${question.id}`} className="font-semibold">
               {index + 1}. {question.prompt}
             </p>
-            {!isTrueFalse && (
+            {isFree ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Plusieurs réponses possibles.
+                Réponse rédigée, corrigée par ton enseignant ·{" "}
+                {formatPoints(question.points)} pt
+                {question.points > 1 ? "s" : ""}
               </p>
+            ) : (
+              !isTrueFalse && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Plusieurs réponses possibles.
+                </p>
+              )
             )}
             {isMissing && (
               <p className="mt-1 text-xs text-destructive">
-                Choisis une réponse.
+                {isFree ? "Écris ta réponse." : "Choisis une réponse."}
               </p>
             )}
+            {isFree ? (
+              <Textarea
+                aria-labelledby={`q-${question.id}`}
+                value={texts[question.id] ?? ""}
+                onChange={(e) => setText(question.id, e.target.value)}
+                maxLength={10000}
+                rows={5}
+                className="mt-3"
+              />
+            ) : (
             <div
               className={cn(
                 "mt-3 gap-2",
@@ -301,6 +364,7 @@ export function QuizAttempt({
                 );
               })}
             </div>
+            )}
           </div>
         );
       })}

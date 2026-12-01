@@ -43,12 +43,12 @@ describe("certificatePath", () => {
 });
 
 describe("validationSummary", () => {
-  it("counts lessons and quizzes with French plurals", () => {
-    expect(validationSummary(12, 3)).toBe("12 leçons lues et 3 quiz réussis");
-    expect(validationSummary(1, 1)).toBe("1 leçon lue et 1 quiz réussi");
+  it("counts lessons and evaluations with French plurals", () => {
+    expect(validationSummary(12, 3)).toBe("12 leçons lues et 3 évaluations réussies");
+    expect(validationSummary(1, 1)).toBe("1 leçon lue et 1 évaluation réussie");
   });
 
-  it("leaves quizzes out when the thematique had none", () => {
+  it("leaves evaluations out when the thematique had none", () => {
     expect(validationSummary(4, 0)).toBe("4 leçons lues");
   });
 });

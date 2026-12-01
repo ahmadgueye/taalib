@@ -9,6 +9,7 @@ import {
   getAttemptStatus,
   getTentativeDetail,
 } from "@/lib/db/queries/quiz-tentatives";
+import { formatScore, isTeacherGraded } from "@/lib/quiz-grading";
 
 type Props = {
   params: Promise<{ id: string; tentativeId: string }>;
@@ -28,10 +29,12 @@ export default async function QuizTentativeDetailPage({ params }: Props) {
   if (!detail || detail.tentative.quizId !== id) notFound();
 
   const { tentative, corrections } = detail;
-  const { showCorrections } = await getAttemptStatus(
-    tentative.quiz,
-    profile.id
-  );
+  const status = await getAttemptStatus(tentative.quiz, profile.id);
+  const pending = tentative.status === "a_corriger";
+  const teacher = isTeacherGraded(tentative.quiz.format);
+  // Une copie en attente ne montre rien de plus que les réponses données ;
+  // une session d'oral montre toujours sa grille.
+  const showCorrections = !pending && (teacher || status.showCorrections);
 
   return (
     <div className="animate-in fade-in duration-300">
@@ -52,10 +55,12 @@ export default async function QuizTentativeDetailPage({ params }: Props) {
 
       <div className="mt-4 rounded-lg border p-4">
         <p className="font-heading text-2xl font-semibold">
-          {tentative.score}/{tentative.totalQuestions}
+          {pending
+            ? "En correction"
+            : formatScore(tentative.score, tentative.totalPoints)}
         </p>
         <p className="text-sm text-muted-foreground">
-          Tentative du{" "}
+          {teacher ? "Notée le " : "Tentative du "}
           {new Date(tentative.completedAt).toLocaleString("fr-FR", {
             dateStyle: "medium",
             timeStyle: "short",
@@ -63,8 +68,20 @@ export default async function QuizTentativeDetailPage({ params }: Props) {
         </p>
       </div>
 
+      {tentative.comment && !pending && (
+        <p className="mt-4 rounded-lg border bg-muted/40 p-4 text-sm">
+          <span className="font-medium">Commentaire de ton enseignant : </span>
+          {tentative.comment}
+        </p>
+      )}
+
       <div className="mt-6">
-        {showCorrections ? (
+        {pending ? (
+          <p className="text-sm text-muted-foreground">
+            Ton enseignant corrige tes réponses rédigées : ta note et la
+            correction apparaîtront ici.
+          </p>
+        ) : showCorrections ? (
           <QuizCorrections corrections={corrections} />
         ) : (
           <p className="text-sm text-muted-foreground">

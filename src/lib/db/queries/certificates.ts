@@ -3,12 +3,14 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { generateCertificateCode } from "@/lib/certificates";
 import type { ContentAccess } from "@/lib/content-access";
 import { db } from "@/lib/db";
+import { getStudentAccess } from "@/lib/db/queries/content-access";
 import {
   getStudentRoadmap,
   type RoadmapCours,
 } from "@/lib/db/queries/roadmap";
 import {
   certificates,
+  profiles,
   quiz,
   ressources,
   thematiques,
@@ -107,6 +109,20 @@ export async function syncCertificates(userId: string, access: ContentAccess) {
   if (access.all) return;
   const { cours } = await getStudentRoadmap(userId, access);
   await issueCertificates(userId, completedThematiqueIds(cours));
+}
+
+// Quand l'admin corrige une copie ou note un oral, la dernière évaluation
+// d'une thématique peut tomber : le certificat part pour l'élève concerné.
+// Le staff n'a pas de feuille de route, donc pas de certificat, même s'il
+// est membre d'une classe.
+export async function syncCertificatesForStudent(userId: string) {
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, userId),
+    columns: { role: true },
+  });
+  if (profile?.role !== "viewer") return;
+  const access = await getStudentAccess(userId);
+  await syncCertificates(userId, access);
 }
 
 export async function getCertificatesForUser(

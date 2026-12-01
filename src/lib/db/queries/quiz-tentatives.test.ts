@@ -21,6 +21,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import {
+  buildCorrections,
   getQuizAttemptsSummary,
   getQuizQuestionStats,
   getQuizSubmissionStats,
@@ -34,7 +35,7 @@ beforeEach(() => {
 
 describe("getTentativesForQuiz", () => {
   it("returns the rows from the db query as-is", async () => {
-    const rows = [{ id: "t1", score: 3, totalQuestions: 5 }];
+    const rows = [{ id: "t1", score: 3, totalPoints: 5, status: "corrigee" }];
     mocks.tentativesFindMany.mockResolvedValue(rows);
 
     const result = await getTentativesForQuiz("quiz-1", "user-1");
@@ -53,21 +54,24 @@ describe("getQuizAttemptsSummary", () => {
         quizId: "quiz-a",
         quiz: quizA,
         score: 3,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-03"),
       },
       {
         quizId: "quiz-b",
         quiz: quizB,
         score: 9,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-02"),
       },
       {
         quizId: "quiz-a",
         quiz: quizA,
         score: 8,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-01"),
       },
     ]);
@@ -98,21 +102,24 @@ describe("getQuizSubmissionStats", () => {
       {
         userId: "user-1",
         score: 10,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-03"),
         user: { id: "user-1", fullName: "Alice", email: "alice@test.com" },
       },
       {
         userId: "user-1",
         score: 5,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-01"),
         user: { id: "user-1", fullName: "Alice", email: "alice@test.com" },
       },
       {
         userId: "user-2",
         score: 5,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-02"),
         user: { id: "user-2", fullName: "Bob", email: "bob@test.com" },
       },
@@ -142,21 +149,24 @@ describe("getQuizSubmissionStats", () => {
       {
         userId: "user-1",
         score: 5,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-03"),
         user: { id: "user-1", fullName: "Alice", email: "alice@test.com" },
       },
       {
         userId: "user-2",
         score: 10,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-02"),
         user: { id: "user-2", fullName: "Bob", email: "bob@test.com" },
       },
       {
         userId: "user-1",
         score: 10,
-        totalQuestions: 10,
+        totalPoints: 10,
+        status: "corrigee",
         completedAt: new Date("2026-01-01"),
         user: { id: "user-1", fullName: "Alice", email: "alice@test.com" },
       },
@@ -183,6 +193,7 @@ describe("getQuizQuestionStats", () => {
       {
         id: "q1",
         prompt: "Q1",
+        type: "qcm",
         choix: [
           { id: "correct", isCorrect: true },
           { id: "wrong", isCorrect: false },
@@ -230,15 +241,19 @@ describe("getTentativeDetail", () => {
       id: "tentative-1",
       quizId: "quiz-1",
       score: 1,
-      totalQuestions: 1,
+      totalPoints: 1,
+      status: "corrigee",
       quiz: { id: "quiz-1", title: "Quiz" },
       reponses: [{ questionId: "q1", choixId: "choix-correct" }],
+      reponsesNotees: [],
     });
     mocks.questionsFindMany.mockResolvedValue([
       {
         id: "q1",
         prompt: "Question ?",
         explanation: "Parce que.",
+        type: "qcm",
+        points: 1,
         choix: [
           { id: "choix-correct", label: "Bonne réponse", isCorrect: true },
           { id: "choix-wrong", label: "Mauvaise réponse", isCorrect: false },
@@ -253,6 +268,11 @@ describe("getTentativeDetail", () => {
         questionId: "q1",
         prompt: "Question ?",
         explanation: "Parce que.",
+        type: "qcm",
+        points: 1,
+        answer: null,
+        awardedPoints: 1,
+        comment: null,
         selectedChoixIds: ["choix-correct"],
         choix: [
           { id: "choix-correct", label: "Bonne réponse", isCorrect: true },
@@ -260,5 +280,33 @@ describe("getTentativeDetail", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("buildCorrections", () => {
+  it("keeps the grades and comments of each question", () => {
+    const corrections = buildCorrections(
+      [
+        {
+          id: "libre",
+          prompt: "Explique",
+          explanation: "Corrigé",
+          type: "reponse_libre",
+          points: 4,
+          choix: [],
+        },
+      ],
+      [],
+      [
+        { questionId: "libre", answer: "Ma réponse", points: 3.5, comment: "Bien" },
+      ]
+    );
+    expect(corrections).toHaveLength(1);
+    expect(corrections[0]).toMatchObject({
+      questionId: "libre",
+      answer: "Ma réponse",
+      awardedPoints: 3.5,
+      comment: "Bien",
+    });
   });
 });

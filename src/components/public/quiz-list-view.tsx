@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   CircleDashed,
   CircleX,
+  Hourglass,
+  Mic,
   RotateCcw,
   Trophy,
   type LucideIcon,
@@ -12,6 +14,11 @@ import {
 
 import { Button } from "@/components/ui/button";
 import type { StudentQuiz } from "@/lib/db/queries/student-quizzes";
+import {
+  formatScore,
+  isTeacherGraded,
+  formatLabel,
+} from "@/lib/quiz-grading";
 import {
   QUIZ_LIST_FILTERS,
   filterQuizList,
@@ -139,12 +146,23 @@ const STATUS: Record<
     icon: Trophy,
     className: "text-emerald-700 dark:text-emerald-400",
   },
+  grading: {
+    label: "En correction",
+    icon: Hourglass,
+    className: "text-muted-foreground",
+  },
+  teacher: { label: "À préparer", icon: Mic, className: "text-chart-1" },
 };
 
 function QuizRow({ quiz }: { quiz: StudentQuiz }) {
-  const status = STATUS[quiz.status];
+  const status =
+    quiz.status === "teacher"
+      ? { ...STATUS.teacher, label: formatLabel(quiz.format) }
+      : STATUS[quiz.status];
   const Icon = status.icon;
   const pending = quiz.status === "todo" || quiz.status === "retry";
+  // Évaluation orale : la page du quiz donne les consignes et les résultats.
+  const teacher = isTeacherGraded(quiz.format);
 
   return (
     <li
@@ -152,7 +170,7 @@ function QuizRow({ quiz }: { quiz: StudentQuiz }) {
         "flex flex-col gap-4 border p-4 sm:flex-row sm:items-center sm:gap-6",
         quiz.status === "passed" && "border-emerald-600/25 bg-emerald-600/5",
         quiz.status === "retry" && "border-chart-1/30 bg-chart-1/5",
-        quiz.status === "todo" && "bg-card",
+        (quiz.status === "todo" || quiz.status === "teacher") && "bg-card",
       )}
     >
       <div className="min-w-0 flex-1">
@@ -176,11 +194,15 @@ function QuizRow({ quiz }: { quiz: StudentQuiz }) {
         <p className="mt-1.5 text-sm text-muted-foreground">{details(quiz)}</p>
       </div>
       <Button
-        variant={pending ? "default" : "outline"}
+        variant={pending || quiz.status === "teacher" ? "default" : "outline"}
         className="w-fit shrink-0"
         render={
           <Link
-            href={pending ? `/quiz/${quiz.id}` : `/quiz/${quiz.id}/historique`}
+            href={
+              pending || teacher
+                ? `/quiz/${quiz.id}`
+                : `/quiz/${quiz.id}/historique`
+            }
           />
         }
         nativeButton={false}
@@ -189,7 +211,9 @@ function QuizRow({ quiz }: { quiz: StudentQuiz }) {
           ? "Commencer"
           : quiz.status === "retry"
             ? "Réessayer"
-            : "Voir mes tentatives"}
+            : teacher
+              ? "Voir les consignes"
+              : "Voir mes tentatives"}
       </Button>
     </li>
   );
@@ -197,7 +221,8 @@ function QuizRow({ quiz }: { quiz: StudentQuiz }) {
 
 function details(quiz: StudentQuiz) {
   const best =
-    quiz.best && `Meilleur score ${quiz.best.score}/${quiz.best.total}`;
+    quiz.best &&
+    `Meilleur score ${formatScore(quiz.best.score, quiz.best.total)}`;
   const left =
     quiz.left === null
       ? null
@@ -220,5 +245,15 @@ function details(quiz: StudentQuiz) {
       return `${best} · Demande une tentative supplémentaire à ton enseignant.`;
     case "passed":
       return best;
+    case "grading":
+      return "Ta copie est envoyée : ton enseignant la corrige.";
+    case "teacher":
+      return [
+        "À passer avec ton enseignant",
+        best,
+        `${quiz.passingScore} % pour le réussir`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
   }
 }

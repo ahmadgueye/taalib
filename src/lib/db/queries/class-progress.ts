@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import {
   buildClassProgress,
@@ -57,6 +57,7 @@ export async function getClassesWatchlist(now: Date) {
     (l) =>
       l !== null &&
       (l.blocked.length > 0 ||
+        l.oralsToGrade.length > 0 ||
         l.inactive.length > 0 ||
         l.strugglingQuiz.length > 0)
   ) as NonNullable<(typeof lists)[number]>[];
@@ -118,6 +119,7 @@ async function loadClassProgressInput(
           unlockedAt: classQuizUnlocks.unlockedAt,
           passingScore: quiz.passingScore,
           maxAttempts: quiz.maxAttempts,
+          format: quiz.format,
         })
         .from(classQuizUnlocks)
         .innerJoin(quiz, eq(quiz.id, classQuizUnlocks.quizId))
@@ -145,10 +147,13 @@ async function loadClassProgressInput(
           userId: quizTentatives.userId,
           quizId: quizTentatives.quizId,
           score: quizTentatives.score,
-          totalQuestions: quizTentatives.totalQuestions,
+          totalPoints: quizTentatives.totalPoints,
+          status: quizTentatives.status,
+          byStudent: sql<boolean>`${quiz.format} = 'ecrit'`,
           completedAt: quizTentatives.completedAt,
         })
         .from(quizTentatives)
+        .innerJoin(quiz, eq(quiz.id, quizTentatives.quizId))
         .where(inArray(quizTentatives.userId, userIds)),
       db
         .select({

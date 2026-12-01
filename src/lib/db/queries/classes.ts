@@ -163,6 +163,7 @@ export async function getClassCoursOutline(classId: string) {
           title: q.title,
           passingScore: q.passingScore,
           maxAttempts: q.maxAttempts,
+          format: q.format,
           unlockedAt: quizUnlockedAt.get(q.id) ?? null,
         })),
       })),

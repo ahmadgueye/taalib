@@ -20,6 +20,7 @@ import {
   getQuizQuestionStats,
   getQuizSubmissionStats,
 } from "@/lib/db/queries/quiz-tentatives";
+import { isPassingTentative } from "@/lib/quiz-attempts";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -43,9 +44,8 @@ export default async function QuizSoumissionsPage({ params }: Props) {
   const passRate =
     attemptsCount === 0
       ? null
-      : (tentatives.filter(
-          (t) => (t.score / t.totalQuestions) * 100 >= quiz.passingScore
-        ).length /
+      : (tentatives.filter((t) => isPassingTentative(t, quiz.passingScore))
+          .length /
           attemptsCount) *
         100;
 

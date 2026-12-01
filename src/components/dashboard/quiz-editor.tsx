@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import {
   GenerateDialog,
+  type GeneratedOral,
   ImportedQuestionList,
 } from "@/components/dashboard/quiz-generate-dialog";
 import { SubmitButton } from "@/components/dashboard/submit-button";
@@ -64,12 +65,19 @@ import type {
   QuestionDraft,
   QuestionType,
 } from "@/lib/quiz-drafts";
-import { gradeQuestions } from "@/lib/quiz-grading";
+import {
+  formatPoints,
+  gradeQuestions,
+  isTeacherGraded,
+  totalPoints,
+  type QuizFormat,
+} from "@/lib/quiz-grading";
 import {
   parseQuizText,
   QUIZ_IMPORT_PROMPT,
   type ImportedQuestion,
 } from "@/lib/quiz-import";
+import { formatOralQuestions } from "@/lib/oral-preparation";
 import { cn } from "@/lib/utils";
 
 const statusOptions = [
@@ -77,10 +85,40 @@ const statusOptions = [
   { value: "draft", label: "Brouillon" },
 ];
 
-const typeOptions = [
+const formatOptions = [
+  { value: "ecrit", label: "Contrôle des connaissances" },
+  { value: "oral", label: "Évaluation orale" },
+];
+
+const writtenTypeOptions = [
   { value: "qcm", label: "QCM" },
   { value: "vrai_faux", label: "Vrai / Faux" },
+  { value: "reponse_libre", label: "Réponse libre" },
 ];
+
+const teacherTypeOptions = [
+  { value: "critere_oral", label: "Critère de notation" },
+];
+
+const typeLabels: Record<QuestionType, string> = {
+  qcm: "QCM",
+  vrai_faux: "Vrai / Faux",
+  reponse_libre: "Réponse libre",
+  critere_oral: "Critère",
+};
+
+// Ce que porte le champ `explanation` selon le type de question.
+const explanationLabels: Record<QuestionType, string> = {
+  qcm: "Explication (affichée après correction)",
+  vrai_faux: "Explication (affichée après correction)",
+  reponse_libre:
+    "Corrigé (pour toi pendant la correction, montré à l'élève une fois sa copie corrigée)",
+  critere_oral: "Descriptif (montré à l'élève avec la grille)",
+};
+
+function hasChoices(type: QuestionType) {
+  return type === "qcm" || type === "vrai_faux";
+}
 
 type QuizTab = "questions" | "reglages";
 
@@ -93,6 +131,7 @@ type Meta = {
   // Vide : illimité.
   maxAttempts: string;
   hideCorrections: boolean;
+  format: QuizFormat;
 };
 
 function newKey() {
@@ -105,14 +144,29 @@ function emptyChoix(key = newKey()): ChoixDraft {
 
 // La première question d'un nouveau quiz est rendue côté serveur : clés
 // fixes, pour que le HTML corresponde au rendu du navigateur.
-function emptyQuestion(key = newKey()): QuestionDraft {
+function emptyQuestion(
+  key = newKey(),
+  type: QuestionType = "qcm"
+): QuestionDraft {
   return {
     key,
     prompt: "",
-    type: "qcm",
+    type,
     explanation: "",
-    choix: [emptyChoix(`${key}-a`), emptyChoix(`${key}-b`)],
+    preparation: "",
+    points: 1,
+    choix: hasChoices(type)
+      ? [emptyChoix(`${key}-a`), emptyChoix(`${key}-b`)]
+      : [],
   };
+}
+
+function isBlank(q: QuestionDraft) {
+  return (
+    !q.prompt.trim() &&
+    !q.explanation.trim() &&
+    q.choix.every((c) => !c.label.trim())
+  );
 }
 
 function vraiFauxChoix(): ChoixDraft[] {
@@ -152,6 +206,7 @@ export function QuizEditor({
     passingScore: number;
     maxAttempts: number | null;
     hideCorrections: boolean;
+    format: QuizFormat;
   };
   thematiqueOptions: { id: string; title: string; coursTitle: string }[];
   // Création depuis la page d'une thématique : déjà choisie.
@@ -171,7 +226,9 @@ export function QuizEditor({
     passingScore: quiz?.passingScore ?? 80,
     maxAttempts: quiz?.maxAttempts ? String(quiz.maxAttempts) : "",
     hideCorrections: quiz?.hideCorrections ?? false,
+    format: quiz?.format ?? "ecrit",
   }));
+  const teacher = isTeacherGraded(meta.format);
   const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
     initialQuestions.length > 0 ? initialQuestions : [emptyQuestion("new")]
   );
@@ -218,20 +275,97 @@ export function QuizEditor({
           ? {
               ...q,
               type,
+              points: hasChoices(type) ? 1 : q.points > 0 ? q.points : 1,
               choix:
                 type === "vrai_faux"
                   ? vraiFauxChoix()
-                  : q.type === "vrai_faux"
-                    ? [emptyChoix(), emptyChoix()]
-                    : q.choix,
+                  : type !== "qcm"
+                    ? []
+                    : q.type === "vrai_faux" || q.choix.length < 2
+                      ? [emptyChoix(), emptyChoix()]
+                      : q.choix,
             }
           : q
       )
     );
   }
 
-  function addQuestion() {
-    setQuestions((qs) => [...qs, emptyQuestion()]);
+  function addQuestion(type: QuestionType = "qcm") {
+    setQuestions((qs) => [...qs, emptyQuestion(newKey(), type)]);
+  }
+
+  // Passer d'un contrôle des connaissances à une évaluation orale (ou
+  // l'inverse) change les types de
+  // questions permis : des questions encore vides sont remplacées par le
+  // premier élément du nouveau format ; sinon l'enregistrement dira quoi
+  // corriger.
+  function changeFormat(format: QuizFormat) {
+    setMeta((m) => ({ ...m, format }));
+    if (isTeacherGraded(format) === teacher) return;
+    setQuestions((qs) =>
+      qs.every(isBlank)
+        ? [emptyQuestion(newKey(), isTeacherGraded(format) ? "critere_oral" : "qcm")]
+        : qs
+    );
+  }
+
+  // Critères remplis de la grille, dans l'ordre : l'IA y range ses
+  // questions quand l'admin garde sa grille.
+  const filledCriteria = questions.filter(
+    (q) => q.type === "critere_oral" && q.prompt.trim()
+  );
+
+  // Préparation d'un oral générée par l'IA : la nouvelle grille remplace
+  // l'actuelle, ou les questions s'ajoutent à « Mes questions » de chaque
+  // critère ; les consignes, si demandées, remplacent les actuelles. Rien
+  // n'est enregistré.
+  function importOral(result: GeneratedOral) {
+    if (result.parts.grille) {
+      setQuestions(
+        result.criteria.map((c) => ({
+          key: newKey(),
+          prompt: c.prompt,
+          type: "critere_oral",
+          explanation: c.explanation,
+          preparation: formatOralQuestions(c.questions),
+          points: c.points,
+          choix: [],
+        }))
+      );
+      setFolded(new Set());
+    } else {
+      const added = new Map(
+        filledCriteria.map((q, i) => [
+          q.key,
+          formatOralQuestions(result.criteria[i]?.questions ?? []),
+        ])
+      );
+      setQuestions((qs) =>
+        qs.map((q) => {
+          const text = added.get(q.key);
+          if (!text) return q;
+          return {
+            ...q,
+            preparation: q.preparation.trim()
+              ? `${q.preparation.trimEnd()}\n\n${text}`
+              : text,
+          };
+        })
+      );
+      setFolded((prev) => {
+        const next = new Set(prev);
+        for (const key of added.keys()) next.delete(key);
+        return next;
+      });
+    }
+    setMeta((m) => ({
+      ...m,
+      description: result.consignes ?? m.description,
+      // Un nouvel oral généré par une IA se relit avant d'être publié.
+      status: quiz ? m.status : "draft",
+    }));
+    setGenerateOpen(false);
+    toast.success("Préparation ajoutée : relis-la avant d'enregistrer.");
   }
 
   // Les questions importées ou générées s'ajoutent à la suite, repliées, sans rien
@@ -239,6 +373,8 @@ export function QuizEditor({
   function importQuestions(imported: ImportedQuestion[]) {
     const drafts: QuestionDraft[] = imported.map((q) => ({
       ...q,
+      preparation: "",
+      points: 1,
       key: newKey(),
       choix: q.choix.map((c) => ({ ...c, key: newKey() })),
     }));
@@ -268,6 +404,8 @@ export function QuizEditor({
       prompt: source.prompt,
       type: source.type,
       explanation: source.explanation,
+      preparation: source.preparation,
+      points: source.points,
       choix: source.choix.map((c) => ({
         key: newKey(),
         label: c.label,
@@ -393,13 +531,20 @@ export function QuizEditor({
         >
           <TabsList>
             <TabsTrigger value="questions" className="px-3">
-              Questions ({questions.length})
+              {teacher ? "Grille" : "Questions"} ({questions.length})
             </TabsTrigger>
             <TabsTrigger value="reglages" className="px-3">
               Réglages
             </TabsTrigger>
           </TabsList>
           <TabsContent value="questions">
+            {teacher && (
+              <p className="mb-3 text-sm text-muted-foreground">
+                Grille de notation : l&apos;élève voit chaque critère et son
+                descriptif ; tes questions restent privées. Barème total :{" "}
+                {formatPoints(totalPoints(questions))} points.
+              </p>
+            )}
             {questions.length > 1 && (
               <div className="flex justify-end">
                 <Button
@@ -430,6 +575,7 @@ export function QuizEditor({
                   onToggleFolded={() => toggleFolded(question.key)}
                   onChange={(patch) => updateQuestion(question.key, patch)}
                   onTypeChange={(type) => setQuestionType(question.key, type)}
+                  typeOptions={teacher ? teacherTypeOptions : writtenTypeOptions}
                   onMove={(to) => setQuestions((qs) => move(qs, index, to))}
                   onDuplicate={() => duplicateQuestion(index)}
                   onRemove={() => askRemoveQuestion(index)}
@@ -443,7 +589,34 @@ export function QuizEditor({
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={addQuestion}>
+              {teacher ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => addQuestion("critere_oral")}
+                  >
+                    <Plus className="size-4" />
+                    Ajouter un critère
+                  </Button>
+                  {aiEnabled && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setGenerateOpen(true)}
+                    >
+                      <Sparkles className="size-4" />
+                      Préparer avec l&apos;IA
+                    </Button>
+                  )}
+                </>
+              ) : (
+              <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => addQuestion()}
+              >
                 <Plus className="size-4" />
                 Ajouter une question
               </Button>
@@ -464,6 +637,8 @@ export function QuizEditor({
                   <Sparkles className="size-4" />
                   Générer avec l&apos;IA
                 </Button>
+              )}
+              </>
               )}
             </div>
           </TabsContent>
@@ -497,6 +672,32 @@ export function QuizEditor({
                 </Select>
               </Field>
               <Field>
+                <FieldLabel htmlFor="format">Format</FieldLabel>
+                <Select
+                  name="format"
+                  value={meta.format}
+                  onValueChange={(v) => v && changeFormat(v as QuizFormat)}
+                  items={formatOptions}
+                  required
+                >
+                  <SelectTrigger id="format" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {formatOptions.map((f) => (
+                      <SelectItem key={f.value} value={f.value}>
+                        {f.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  {teacher
+                    ? "Passé hors plateforme : tu prépares ici ta grille et tes questions, puis tu notes chaque élève depuis le suivi de sa classe."
+                    : "Corrigé automatiquement, sauf les réponses libres, que tu corriges depuis « Corrections »."}
+                </FieldDescription>
+              </Field>
+              <Field>
                 <FieldLabel htmlFor="title">Titre</FieldLabel>
                 <Input
                   id="title"
@@ -509,7 +710,9 @@ export function QuizEditor({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="description">Description</FieldLabel>
+                <FieldLabel htmlFor="description">
+                  {teacher ? "Consignes pour l'élève" : "Description"}
+                </FieldLabel>
                 <Textarea
                   id="description"
                   name="description"
@@ -517,9 +720,13 @@ export function QuizEditor({
                   onChange={(e) =>
                     setMeta((m) => ({ ...m, description: e.target.value }))
                   }
-                  rows={2}
+                  rows={teacher ? 4 : 2}
                 />
-                <FieldDescription>Facultatif.</FieldDescription>
+                <FieldDescription>
+                  {teacher
+                    ? "Ce que l'élève doit préparer ou rendre, et comment."
+                    : "Facultatif."}
+                </FieldDescription>
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
@@ -569,8 +776,11 @@ export function QuizEditor({
               </div>
               <FieldDescription>
                 Un étudiant doit atteindre le score minimum pour que
-                l&apos;étape soit terminée sur sa feuille de route.
+                l&apos;étape soit terminée sur sa feuille de route, et pour
+                obtenir le certificat de la thématique.
               </FieldDescription>
+              {!teacher && (
+              <>
               <Field>
                 <FieldLabel htmlFor="maxAttempts">
                   Nombre de tentatives maximum
@@ -622,20 +832,24 @@ export function QuizEditor({
                 jusqu&apos;à ce qu&apos;il réussisse le quiz ou n&apos;ait plus
                 de tentative.
               </FieldDescription>
+              </>
+              )}
             </FieldGroup>
           </TabsContent>
         </Tabs>
 
         <div className="sticky bottom-0 z-10 mt-8 flex flex-wrap items-center gap-3 border-t bg-background py-3">
           <SubmitButton>{quiz ? "Enregistrer" : "Créer le quiz"}</SubmitButton>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setPreviewOpen(true)}
-          >
-            <Eye className="size-4" />
-            Aperçu élève
-          </Button>
+          {!teacher && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPreviewOpen(true)}
+            >
+              <Eye className="size-4" />
+              Aperçu élève
+            </Button>
+          )}
           {state?.error ? (
             <FieldError>{state.error}</FieldError>
           ) : (
@@ -659,6 +873,21 @@ export function QuizEditor({
           onOpenChange={setGenerateOpen}
           thematiqueId={meta.thematiqueId}
           onImport={importQuestions}
+          oral={
+            teacher
+              ? {
+                  defaults: {
+                    consignes: !meta.description.trim(),
+                    grille: filledCriteria.length === 0,
+                  },
+                  existing: filledCriteria.map((q) => ({
+                    prompt: q.prompt,
+                    explanation: q.explanation,
+                  })),
+                  onImport: importOral,
+                }
+              : undefined
+          }
         />
       )}
       {/* Hors du formulaire : l'aperçu contient son propre formulaire. */}
@@ -721,7 +950,9 @@ function QuestionCard({
   onChoixChange,
   onSelectCorrect,
   onChoixList,
+  typeOptions,
 }: {
+  typeOptions: { value: string; label: string }[];
   question: QuestionDraft;
   index: number;
   total: number;
@@ -738,6 +969,8 @@ function QuestionCard({
 }) {
   const number = index + 1;
   const isTrueFalse = question.type === "vrai_faux";
+  const withChoices = hasChoices(question.type);
+  const label = question.type === "critere_oral" ? "Critère" : "Question";
 
   return (
     <div className="rounded-lg border">
@@ -755,7 +988,7 @@ function QuestionCard({
             )}
           />
           <span className="shrink-0 text-sm font-medium text-muted-foreground">
-            Question {number}
+            {label} {number}
           </span>
           {folded && (
             <span className="truncate text-sm">
@@ -769,7 +1002,8 @@ function QuestionCard({
         </button>
         {folded && (
           <Badge variant="outline" className="shrink-0">
-            {isTrueFalse ? "Vrai / Faux" : "QCM"}
+            {typeLabels[question.type]}
+            {!withChoices && ` · ${formatPoints(question.points)} pt`}
           </Badge>
         )}
         <div className="flex shrink-0 items-center">
@@ -818,7 +1052,9 @@ function QuestionCard({
       {!folded && (
         <FieldGroup className="border-t p-4">
           <Field>
-            <FieldLabel htmlFor={`prompt-${question.key}`}>Énoncé</FieldLabel>
+            <FieldLabel htmlFor={`prompt-${question.key}`}>
+              {question.type === "critere_oral" ? "Critère" : "Énoncé"}
+            </FieldLabel>
             <Textarea
               id={`prompt-${question.key}`}
               value={question.prompt}
@@ -827,7 +1063,9 @@ function QuestionCard({
             />
           </Field>
 
-          <Field>
+          <div className="flex flex-wrap gap-4">
+          {typeOptions.length > 1 && (
+          <Field className="w-fit">
             <FieldLabel>Type</FieldLabel>
             <Select
               value={question.type}
@@ -846,7 +1084,25 @@ function QuestionCard({
               </SelectContent>
             </Select>
           </Field>
+          )}
+          {!hasChoices(question.type) && (
+            <Field className="w-fit">
+              <FieldLabel htmlFor={`points-${question.key}`}>Points</FieldLabel>
+              <Input
+                id={`points-${question.key}`}
+                type="number"
+                min={0.5}
+                max={100}
+                step={0.5}
+                value={question.points}
+                onChange={(e) => onChange({ points: Number(e.target.value) })}
+                className="w-24"
+              />
+            </Field>
+          )}
+          </div>
 
+          {withChoices && (
           <Field>
             <FieldLabel>
               {isTrueFalse
@@ -944,10 +1200,11 @@ function QuestionCard({
               </Button>
             )}
           </Field>
+          )}
 
           <Field>
             <FieldLabel htmlFor={`explanation-${question.key}`}>
-              Explication (affichée après correction)
+              {explanationLabels[question.type]}
             </FieldLabel>
             <Textarea
               id={`explanation-${question.key}`}
@@ -956,6 +1213,23 @@ function QuestionCard({
               rows={2}
             />
           </Field>
+          {question.type === "critere_oral" && (
+            <Field>
+              <FieldLabel htmlFor={`preparation-${question.key}`}>
+                Mes questions (privées)
+              </FieldLabel>
+              <Textarea
+                id={`preparation-${question.key}`}
+                value={question.preparation}
+                onChange={(e) => onChange({ preparation: e.target.value })}
+                rows={4}
+                placeholder="Questions à poser pour ce critère, réponses attendues…"
+              />
+              <FieldDescription>
+                Jamais montrées à l&apos;élève ; affichées quand tu le notes.
+              </FieldDescription>
+            </Field>
+          )}
         </FieldGroup>
       )}
     </div>
@@ -979,6 +1253,8 @@ function PreviewDialog({
     id: q.key,
     prompt: q.prompt,
     explanation: q.explanation || null,
+    type: q.type,
+    points: q.points,
     choix: q.choix.map((c) => ({
       id: c.key,
       label: c.label,
@@ -998,13 +1274,22 @@ function PreviewDialog({
         </DialogHeader>
         <QuizAttempt
           quizId=""
-          questions={questions.map((q) => ({
-            id: q.key,
-            prompt: q.prompt,
-            type: q.type,
-            choix: q.choix.map((c) => ({ id: c.key, label: c.label })),
-          }))}
-          previewGrade={(answers) => gradeQuestions(graded, answers)}
+          questions={questions.flatMap((q) =>
+            q.type === "qcm" || q.type === "vrai_faux" || q.type === "reponse_libre"
+              ? [
+                  {
+                    id: q.key,
+                    prompt: q.prompt,
+                    type: q.type,
+                    points: q.points,
+                    choix: q.choix.map((c) => ({ id: c.key, label: c.label })),
+                  },
+                ]
+              : []
+          )}
+          previewGrade={(answers, texts) =>
+            gradeQuestions(graded, answers, texts)
+          }
         />
       </DialogContent>
     </Dialog>

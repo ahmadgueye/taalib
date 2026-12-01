@@ -4,8 +4,13 @@
 // qui l'alimente est dans lib/db/queries/class-progress.ts.
 
 import type { MemorizationStatus } from "@/lib/db/schema";
-import { attemptsLeft } from "@/lib/quiz-attempts";
+import {
+  attemptsLeft,
+  scorePercent,
+  type TentativeStatus,
+} from "@/lib/quiz-attempts";
 import { computeQuranProgress, sectionPercent } from "@/lib/quran/sections";
+import { isTeacherGraded, type QuizFormat } from "@/lib/quiz-grading";
 
 // Au-delà, l'étudiant est signalé comme inactif.
 export const INACTIVE_AFTER_DAYS = 7;
@@ -28,6 +33,8 @@ export type ClassProgressInput = {
     unlockedAt: Date;
     passingScore: number;
     maxAttempts?: number | null;
+    // Évaluation orale : notée par l'admin, sans tentative côté élève.
+    format?: QuizFormat;
   }[];
   // Tentatives accordées en plus de la limite, par étudiant et par quiz.
   extraAttempts?: { userId: string; quizId: string; extra: number }[];
@@ -38,7 +45,11 @@ export type ClassProgressInput = {
     userId: string;
     quizId: string;
     score: number;
-    totalQuestions: number;
+    totalPoints: number;
+    status: TentativeStatus;
+    // Passée par l'étudiant (quiz écrit) ; une session d'évaluation orale
+    // est saisie par l'admin et ne compte pas comme activité de l'étudiant.
+    byStudent: boolean;
     completedAt: Date;
   }[];
   // Versets suivis des membres, un par ligne.
@@ -58,12 +69,14 @@ export type StudentProgress = {
   lessons: { read: number; total: number };
   // `averageScore` : moyenne des meilleurs scores (en %) des quiz tentés,
   // null si aucun. `blocked` : quiz pas réussis dont l'étudiant a épuisé les
-  // tentatives (l'enseignant peut lui en accorder une).
+  // tentatives (l'enseignant peut lui en accorder une). `pending` : copies
+  // en attente de correction.
   quiz: {
     passed: number;
     total: number;
     averageScore: number | null;
     blocked: number;
+    pending: number;
   };
   quran: { percent: number; aRenforcer: number };
   lastActivityAt: Date | null;
@@ -83,11 +96,17 @@ function visibleTo(member: Member, unlockedAt: Date) {
 function memberQuizStates(input: ClassProgressInput, member: Member) {
   const bestPercent = new Map<string, number>();
   const attemptCount = new Map<string, number>();
+  const pendingQuiz = new Set<string>();
   for (const a of input.attempts) {
     if (a.userId !== member.userId) continue;
-    const percent = a.totalQuestions > 0 ? (a.score / a.totalQuestions) * 100 : 0;
-    bestPercent.set(a.quizId, Math.max(bestPercent.get(a.quizId) ?? 0, percent));
     attemptCount.set(a.quizId, (attemptCount.get(a.quizId) ?? 0) + 1);
+    // Une copie en attente n'a pas encore de note.
+    if (a.status === "a_corriger") {
+      pendingQuiz.add(a.quizId);
+      continue;
+    }
+    const percent = scorePercent(a.score, a.totalPoints);
+    bestPercent.set(a.quizId, Math.max(bestPercent.get(a.quizId) ?? 0, percent));
   }
   const extras = new Map(
     (input.extraAttempts ?? [])
@@ -105,7 +124,15 @@ function memberQuizStates(input: ClassProgressInput, member: Member) {
         extras.get(q.id) ?? 0,
         attemptCount.get(q.id) ?? 0
       );
-      return { quizId: q.id, best, passed, blocked: !passed && left === 0 };
+      const pending = pendingQuiz.has(q.id);
+      return {
+        quizId: q.id,
+        best,
+        passed,
+        pending,
+        // Une copie en attente n'est pas un blocage : la correction tranchera.
+        blocked: !passed && !pending && left === 0,
+      };
     });
 }
 
@@ -176,7 +203,7 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
     }
 
     for (const a of input.attempts) {
-      if (a.userId === member.userId) {
+      if (a.userId === member.userId && a.byStudent) {
         lastActivityAt = latest(lastActivityAt, a.completedAt);
       }
     }
@@ -184,6 +211,7 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
     const attempted = quiz.filter((q) => q.best !== null);
     const passed = quiz.filter((q) => q.passed).length;
     const blocked = quiz.filter((q) => q.blocked).length;
+    const pending = quiz.filter((q) => q.pending).length;
     const averageScore =
       attempted.length > 0
         ? attempted.reduce((sum, q) => sum + q.best!, 0) / attempted.length
@@ -207,7 +235,7 @@ export function buildClassProgress(input: ClassProgressInput): StudentProgress[]
       email: member.email,
       leftAt: member.leftAt,
       lessons: { read, total: ressourceIds.size },
-      quiz: { passed, total: quiz.length, averageScore, blocked },
+      quiz: { passed, total: quiz.length, averageScore, blocked, pending },
       quran: {
         percent: quranPercent,
         aRenforcer,
@@ -228,6 +256,13 @@ export const STRUGGLING_MIN_ATTEMPTED = 2;
 
 export type ClassWatchlist = {
   blocked: { userId: string; name: string; quizId: string; quizTitle: string }[];
+  // Évaluations orales débloquées que l'étudiant n'a pas encore réussis.
+  oralsToGrade: {
+    userId: string;
+    name: string;
+    quizId: string;
+    quizTitle: string;
+  }[];
   inactive: { userId: string; name: string; lastActivityAt: Date | null }[];
   strugglingQuiz: {
     quizId: string;
@@ -252,6 +287,20 @@ export function buildClassWatchlist(
   const blocked = active.flatMap((member) =>
     memberQuizStates(input, member)
       .filter((q) => q.blocked)
+      .map((q) => ({
+        userId: member.userId,
+        name: member.fullName ?? member.email,
+        quizId: q.quizId,
+        quizTitle: titles.get(q.quizId)!,
+      }))
+  );
+
+  const teacherQuiz = new Set(
+    input.quiz.filter((q) => isTeacherGraded(q.format ?? "ecrit")).map((q) => q.id)
+  );
+  const oralsToGrade = active.flatMap((member) =>
+    memberQuizStates(input, member)
+      .filter((q) => teacherQuiz.has(q.quizId) && !q.passed)
       .map((q) => ({
         userId: member.userId,
         name: member.fullName ?? member.email,
@@ -285,8 +334,10 @@ export function buildClassWatchlist(
 
   const strugglingQuiz = Object.entries(buildClassQuizProgress(input))
     .filter(
-      ([, q]) =>
-        q.attempted >= STRUGGLING_MIN_ATTEMPTED && q.passed * 2 < q.attempted
+      ([quizId, q]) =>
+        !teacherQuiz.has(quizId) &&
+        q.attempted >= STRUGGLING_MIN_ATTEMPTED &&
+        q.passed * 2 < q.attempted
     )
     .map(([quizId, q]) => ({
       quizId,
@@ -296,5 +347,5 @@ export function buildClassWatchlist(
     }))
     .sort((a, b) => a.passed / a.attempted - b.passed / b.attempted);
 
-  return { blocked, inactive, strugglingQuiz };
+  return { blocked, oralsToGrade, inactive, strugglingQuiz };
 }

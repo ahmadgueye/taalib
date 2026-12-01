@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { Breadcrumbs } from "@/components/dashboard/breadcrumbs";
 import { QuizSubmissionsTable } from "@/components/dashboard/quiz-submissions-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardDescription,
@@ -28,7 +30,12 @@ import {
   getQuizQuestionStats,
   getQuizSubmissionStats,
 } from "@/lib/db/queries/quiz-tentatives";
-import { attemptsLeft, isPassing } from "@/lib/quiz-attempts";
+import { attemptsLeft, isPassing, scorePercent } from "@/lib/quiz-attempts";
+import {
+  formatScore,
+  isTeacherGraded,
+  formatLabel,
+} from "@/lib/quiz-grading";
 
 type Props = {
   params: Promise<{ id: string; quizId: string }>;
@@ -76,12 +83,18 @@ export default async function ClassQuizPage({ params }: Props) {
   const notAttempted = students
     .filter((s) => !attemptedIds.has(s.userId))
     .map((s) => ({ id: s.userId, name: s.fullName ?? s.email }));
-  const passed = submissions.students.filter((s) =>
-    isPassing(s.bestScore, s.bestTotal, quiz.passingScore)
-  );
+  const teacher = isTeacherGraded(quiz.format);
+  // Seules les tentatives corrigées ont une note : une copie en attente ne
+  // compte ni dans la réussite, ni dans la moyenne, ni comme blocage.
+  const isPassed = (s: (typeof submissions.students)[number]) =>
+    s.correctedCount > 0 && isPassing(s.bestScore, s.bestTotal, quiz.passingScore);
+  const graded = submissions.students.filter((s) => s.correctedCount > 0);
+  const passed = submissions.students.filter(isPassed);
+  const pending = submissions.students.filter((s) => s.pendingCount > 0);
   const blocked = submissions.students.filter(
     (s) =>
-      !isPassing(s.bestScore, s.bestTotal, quiz.passingScore) &&
+      !isPassed(s) &&
+      s.pendingCount === 0 &&
       attemptsLeft(
         quiz.maxAttempts,
         extras[s.user.id] ?? 0,
@@ -89,24 +102,36 @@ export default async function ClassQuizPage({ params }: Props) {
       ) === 0
   );
   const average =
-    submissions.students.length === 0
+    graded.length === 0
       ? null
-      : (submissions.students.reduce(
-          (sum, s) => sum + s.bestScore / s.bestTotal,
-          0
-        ) /
-          submissions.students.length) *
-        100;
+      : graded.reduce((sum, s) => sum + scorePercent(s.bestScore, s.bestTotal), 0) /
+        graded.length;
 
-  const stats = [
-    { label: "Réussi", value: `${passed.length}/${students.length}` },
-    { label: "Pas tenté", value: notAttempted.length },
-    {
-      label: "Moyenne",
-      value: average === null ? "—" : `${Math.round(average)} %`,
-    },
-    { label: "Bloqués", value: blocked.length, warning: blocked.length > 0 },
-  ];
+  const stats = teacher
+    ? [
+        { label: "Réussi", value: `${passed.length}/${students.length}` },
+        { label: "Pas encore noté", value: notAttempted.length },
+        {
+          label: "Moyenne",
+          value: average === null ? "—" : `${Math.round(average)} %`,
+        },
+        {
+          label: "À repasser",
+          value: graded.length - passed.length,
+          warning: graded.length > passed.length,
+        },
+      ]
+    : [
+        { label: "Réussi", value: `${passed.length}/${students.length}` },
+        { label: "Pas tenté", value: notAttempted.length },
+        {
+          label: "Moyenne",
+          value: average === null ? "—" : `${Math.round(average)} %`,
+        },
+        pending.length > 0
+          ? { label: "À corriger", value: pending.length, warning: true }
+          : { label: "Bloqués", value: blocked.length, warning: blocked.length > 0 },
+      ];
 
   return (
     <div>
@@ -124,6 +149,7 @@ export default async function ClassQuizPage({ params }: Props) {
         {quiz.title}
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
+        {teacher ? `${formatLabel(quiz.format)} · ` : ""}
         {thematique.title} · seuil de réussite : {quiz.passingScore} %
         {quiz.maxAttempts !== null &&
           ` · ${quiz.maxAttempts} tentative${quiz.maxAttempts > 1 ? "s" : ""} par étudiant`}
@@ -160,6 +186,25 @@ export default async function ClassQuizPage({ params }: Props) {
         <p className="mt-3 text-sm text-muted-foreground">
           Aucun étudiant dans cette classe.
         </p>
+      ) : teacher ? (
+        <OralStudentsTable
+          classId={classe.id}
+          quizId={quiz.id}
+          passingScore={quiz.passingScore}
+          students={students.map((m) => {
+            const s = submissions.students.find((x) => x.user.id === m.userId);
+            return {
+              id: m.userId,
+              name: m.fullName ?? m.email,
+              sessions: s?.attemptsCount ?? 0,
+              best:
+                s && s.correctedCount > 0
+                  ? { score: s.bestScore, total: s.bestTotal }
+                  : null,
+              lastAt: s?.lastCompletedAt ?? null,
+            };
+          })}
+        />
       ) : (
         <QuizSubmissionsTable
           quizId={quiz.id}
@@ -171,6 +216,8 @@ export default async function ClassQuizPage({ params }: Props) {
         />
       )}
 
+      {!teacher && (
+      <>
       <h2 className="mt-10 font-heading text-lg font-semibold">
         Réussite par question
       </h2>
@@ -208,6 +255,86 @@ export default async function ClassQuizPage({ params }: Props) {
           </TableBody>
         </Table>
       )}
+      </>
+      )}
     </div>
+  );
+}
+
+// Évaluation orale : une ligne par élève de la classe, avec sa meilleure note
+// et le lien vers la page de notation (préparation + grille).
+function OralStudentsTable({
+  classId,
+  quizId,
+  passingScore,
+  students,
+}: {
+  classId: string;
+  quizId: string;
+  passingScore: number;
+  students: {
+    id: string;
+    name: string;
+    sessions: number;
+    best: { score: number; total: number } | null;
+    lastAt: Date | null;
+  }[];
+}) {
+  return (
+    <Table className="mt-4">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Étudiant</TableHead>
+          <TableHead>Meilleure note</TableHead>
+          <TableHead>Sessions</TableHead>
+          <TableHead className="text-right">Action</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {students.map((s) => {
+          const passed =
+            s.best !== null && isPassing(s.best.score, s.best.total, passingScore);
+          return (
+            <TableRow key={s.id}>
+              <TableCell>{s.name}</TableCell>
+              <TableCell>
+                {s.best === null ? (
+                  <span className="text-muted-foreground">Pas encore noté</span>
+                ) : (
+                  <Badge
+                    className={
+                      passed
+                        ? "bg-emerald-600 text-white dark:bg-emerald-500"
+                        : "bg-destructive text-white"
+                    }
+                  >
+                    {formatScore(s.best.score, s.best.total)}
+                  </Badge>
+                )}
+              </TableCell>
+              <TableCell className="text-muted-foreground">
+                {s.sessions}
+                {s.lastAt &&
+                  ` · ${s.lastAt.toLocaleDateString("fr-FR", { dateStyle: "medium" })}`}
+              </TableCell>
+              <TableCell className="text-right">
+                <Button
+                  size="sm"
+                  variant={passed ? "outline" : "default"}
+                  render={
+                    <Link
+                      href={`/dashboard/classes/${classId}/quiz/${quizId}/oral/${s.id}`}
+                    />
+                  }
+                  nativeButton={false}
+                >
+                  {s.best === null ? "Noter" : passed ? "Voir" : "Nouvelle session"}
+                </Button>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

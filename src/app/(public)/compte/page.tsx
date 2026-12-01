@@ -44,6 +44,8 @@ import {
   type RoadmapTodo,
 } from "@/lib/db/queries/roadmap";
 import { getChapters } from "@/lib/quran/queries";
+import { isPassing } from "@/lib/quiz-attempts";
+import { formatScore } from "@/lib/quiz-grading";
 
 export const metadata: Metadata = {
   title: "Mon compte — Taalib",
@@ -224,8 +226,8 @@ function CertificatesTab({
         </div>
         {certificates.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Termine une thématique (toutes ses leçons lues, tous ses quiz
-            réussis) pour obtenir ton premier certificat.
+            Termine une thématique (toutes ses leçons lues, toutes ses
+            évaluations réussies) pour obtenir ton premier certificat.
           </p>
         ) : (
           <div className="border bg-background">
@@ -384,10 +386,14 @@ export default async function ComptePage({ searchParams }: Props) {
 
   const quizzes = quizAttempts.map((a) => ({
     ...a,
-    passed: (a.bestScore / a.bestTotal) * 100 >= a.quiz.passingScore,
+    passed:
+      a.correctedCount > 0 &&
+      isPassing(a.bestScore, a.bestTotal, a.quiz.passingScore),
   }));
-  const quizRetry = quizzes.filter((q) => !q.passed);
+  // Une copie en correction n'est pas « à retenter » : sa note arrive.
+  const quizRetry = quizzes.filter((q) => !q.passed && q.pendingCount === 0);
   const quizPassed = quizzes.filter((q) => q.passed);
+  const quizGrading = quizzes.filter((q) => !q.passed && q.pendingCount > 0);
 
   const versesMastered = Object.values(statusMap).filter(
     (s) => s === "maitrise",
@@ -548,6 +554,7 @@ export default async function ComptePage({ searchParams }: Props) {
             ) : (
               [
                 { label: "À retenter", items: quizRetry },
+                { label: "En correction", items: quizGrading },
                 { label: "Réussis", items: quizPassed },
               ]
                 .filter((group) => group.items.length > 0)
@@ -561,6 +568,7 @@ export default async function ComptePage({ searchParams }: Props) {
                           bestScore,
                           bestTotal,
                           attemptsCount,
+                          correctedCount,
                           passed,
                         }) => (
                           <li key={quiz.id}>
@@ -586,7 +594,9 @@ export default async function ComptePage({ searchParams }: Props) {
                                     : "shrink-0 border border-foreground/30 px-2 py-0.5 text-sm font-bold tabular-nums"
                                 }
                               >
-                                {bestScore}/{bestTotal}
+                                {correctedCount > 0
+                                  ? formatScore(bestScore, bestTotal)
+                                  : "En correction"}
                               </span>
                             </Link>
                           </li>

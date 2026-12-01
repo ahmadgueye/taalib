@@ -89,6 +89,7 @@ export default async function ThematiqueDetailPage({ params }: Props) {
               title: q.title,
               description: null,
               passingScore: q.passingScore,
+              format: q.format,
               questions: [],
               locked: true,
             }
@@ -185,7 +186,7 @@ function ValidatedBanner({
           Thématique validée
         </p>
         <h2 id="thematique-validee" className="font-semibold">
-          Bravo, tu as tout lu et réussi tous les quiz.
+          Bravo, tu as tout lu et réussi toutes les évaluations.
         </h2>
         <p className="text-sm opacity-75">
           Certificat {certificate.code} · {dateFormat.format(certificate.issuedAt)}

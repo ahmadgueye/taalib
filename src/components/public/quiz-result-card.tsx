@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleCheck, RotateCcw, Trophy } from "lucide-react";
+import { CircleCheck, Hourglass, RotateCcw, Trophy } from "lucide-react";
 
 import { ProgressRing } from "@/components/public/progress-ring";
+import { formatPoints } from "@/lib/quiz-grading";
 import { cn } from "@/lib/utils";
 
 // Résultat d'une tentative, affiché à la place des questions : c'est la
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 export function QuizResultCard({
   score,
   total,
+  pending = false,
   passingScore,
   attemptPassed,
   quizPassed,
@@ -18,6 +20,8 @@ export function QuizResultCard({
 }: {
   score: number;
   total: number;
+  // Copie avec des réponses libres : la note viendra de l'enseignant.
+  pending?: boolean;
   // null : aperçu du dashboard, sans verdict.
   passingScore: number | null;
   attemptPassed: boolean;
@@ -45,6 +49,8 @@ export function QuizResultCard({
         : quizPassed
           ? { icon: CircleCheck, label: "Quiz déjà validé" }
           : { icon: RotateCcw, label: "Pas encore validé" };
+
+  if (pending) return <PendingCard previewScore={passingScore === null ? score : null} />;
 
   return (
     <section
@@ -91,15 +97,17 @@ export function QuizResultCard({
             </p>
           )}
           <p className="mt-1 font-heading text-5xl font-semibold tabular-nums">
-            {score}
-            <span className="text-3xl text-muted-foreground">/{total}</span>
+            {formatPoints(score)}
+            <span className="text-3xl text-muted-foreground">
+              /{formatPoints(total)}
+            </span>
           </p>
           <p className="mt-2 text-base font-medium">
             {message(score, total, attemptPassed)}
           </p>
           {tone === "retry" && (
             <p className="mt-1 text-sm text-muted-foreground">
-              Il faut {passingScore} % de bonnes réponses pour valider ce quiz.
+              Il faut {passingScore} % des points pour valider ce quiz.
               {attemptsLeft !== null && (
                 <>
                   {" "}
@@ -128,4 +136,26 @@ function message(score: number, total: number, attemptPassed: boolean) {
   if (ratio >= 0.8) return "Excellent travail, continue comme ça !";
   if (ratio >= 0.5) return "Bien joué ! Regarde tes erreurs pour progresser.";
   return "Courage ! Relis les leçons, puis réessaie.";
+}
+
+// Copie envoyée : pas de note tant que l'enseignant n'a pas corrigé les
+// réponses rédigées. Dans l'aperçu du dashboard, on rappelle les points de la
+// partie corrigée automatiquement.
+function PendingCard({ previewScore }: { previewScore: number | null }) {
+  return (
+    <section
+      aria-label="Copie envoyée"
+      className="flex flex-col items-center gap-4 border bg-card p-6 text-center animate-in fade-in zoom-in-95 duration-500 motion-reduce:animate-none sm:flex-row sm:p-8 sm:text-left"
+    >
+      <Hourglass className="size-10 shrink-0 text-chart-1" aria-hidden />
+      <div>
+        <p className="font-heading text-2xl font-semibold">Copie envoyée</p>
+        <p className="mt-1 text-muted-foreground">
+          {previewScore === null
+            ? "Ton enseignant va corriger tes réponses rédigées. Ta note apparaîtra ensuite dans ton historique."
+            : `Partie corrigée automatiquement : ${formatPoints(previewScore)} pt. Les réponses rédigées seront notées par l'enseignant.`}
+        </p>
+      </div>
+    </section>
+  );
 }

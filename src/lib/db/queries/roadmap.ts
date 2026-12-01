@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getUnlockDates } from "@/lib/db/queries/content-access";
 import { getCompletedRessourceIds } from "@/lib/db/queries/progress";
 import { getQuizScores } from "@/lib/db/queries/quiz-tentatives";
+import { isPassing } from "@/lib/quiz-attempts";
 import {
   classCours,
   classMembers,
@@ -133,7 +134,13 @@ export async function getStudentRoadmap(
     access.all || access.ressourceIds.has(id) || access.quizIds.has(id);
   const isPassed = (q: { id: string; passingScore: number }) => {
     const s = scores.get(q.id);
-    return s !== undefined && (s.bestScore / s.bestTotal) * 100 >= q.passingScore;
+    // Seules les tentatives corrigées comptent : une copie en attente ou un
+    // oral pas encore noté laisse l'étape en cours.
+    return (
+      s !== undefined &&
+      s.correctedCount > 0 &&
+      isPassing(s.bestScore, s.bestTotal, q.passingScore)
+    );
   };
   const newSince = now.getTime() - NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
   const isRecent = (id: string) =>

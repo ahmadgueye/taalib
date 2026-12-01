@@ -12,6 +12,7 @@ import {
   quiz,
   quizQuestions,
   quizReponses,
+  quizReponsesNotees,
   quizTentatives,
 } from "@/lib/db/schema";
 import {
@@ -19,7 +20,7 @@ import {
   type QuizCorrection,
 } from "@/lib/db/queries/quiz-tentatives";
 import { canSeeCorrections, isPassing } from "@/lib/quiz-attempts";
-import { gradeQuestions } from "@/lib/quiz-grading";
+import { gradeQuestions, isTeacherGraded } from "@/lib/quiz-grading";
 
 const submitSchema = z.object({
   quizId: z.string().uuid(),
@@ -27,6 +28,8 @@ const submitSchema = z.object({
     z.object({
       questionId: z.string().uuid(),
       choixIds: z.array(z.string().uuid()),
+      // Réponse libre (corrigée par l'enseignant).
+      text: z.string().max(10000).optional(),
     })
   ),
 });
@@ -37,6 +40,9 @@ export type SubmitQuizResult =
       tentativeId: string;
       score: number;
       total: number;
+      // La copie a des réponses libres : la note viendra de l'enseignant ;
+      // `score` ne compte que la partie corrigée automatiquement.
+      pending: boolean;
       // Vide si la correction est masquée (voir canSeeCorrections).
       corrections: QuizCorrection[];
       showCorrections: boolean;
@@ -51,13 +57,15 @@ export type SubmitQuizResult =
     };
 
 const NO_ATTEMPT_LEFT = "Tu as utilisé toutes tes tentatives pour ce quiz.";
+const COPY_PENDING =
+  "Ta copie précédente est en cours de correction : attends ta note avant de recommencer.";
 
 // La correction ne fait jamais confiance au client : on recharge les
 // `isCorrect` réels depuis la base à partir des questions du quiz, jamais
 // depuis le payload soumis, avant de calculer le score.
 export async function submitQuizAttempt(
   quizId: string,
-  answers: { questionId: string; choixIds: string[] }[]
+  answers: { questionId: string; choixIds: string[]; text?: string }[]
 ): Promise<SubmitQuizResult> {
   const profile = await getCurrentProfile();
   if (!profile) {
@@ -77,6 +85,7 @@ export async function submitQuizAttempt(
       passingScore: true,
       maxAttempts: true,
       hideCorrections: true,
+      format: true,
     },
     where: and(eq(quiz.id, parsed.data.quizId), eq(quiz.status, "published")),
   });
@@ -84,6 +93,10 @@ export async function submitQuizAttempt(
   const access = await getContentAccess();
   if (!publishedQuiz || !canSeeQuiz(access, publishedQuiz.id)) {
     return { error: "Quiz introuvable." };
+  }
+  // Une évaluation orale se passe hors plateforme : seul l'admin le note.
+  if (isTeacherGraded(publishedQuiz.format)) {
+    return { error: "Cette évaluation se passe avec ton enseignant." };
   }
 
   const questions = await db.query.quizQuestions.findMany({
@@ -100,8 +113,21 @@ export async function submitQuizAttempt(
   const answersByQuestion = new Map(
     parsed.data.answers.map((a) => [a.questionId, new Set(a.choixIds)])
   );
+  const textsByQuestion = new Map(
+    parsed.data.answers
+      .filter((a) => a.text !== undefined)
+      .map((a) => [a.questionId, a.text!])
+  );
 
-  const { score, corrections } = gradeQuestions(questions, answersByQuestion);
+  const { score, total, pending, corrections } = gradeQuestions(
+    questions,
+    answersByQuestion,
+    textsByQuestion
+  );
+  // Une ligne par réponse libre, même vide : l'admin la note (0 si rien).
+  const freeRows = corrections
+    .filter((c) => c.type === "reponse_libre")
+    .map((c) => ({ questionId: c.questionId, answer: c.answer }));
   const rowsToInsert = corrections.flatMap((c) =>
     c.selectedChoixIds.map((choixId) => ({
       questionId: c.questionId,
@@ -124,7 +150,8 @@ export async function submitQuizAttempt(
       sql`select pg_advisory_xact_lock(hashtext(${`${profile.id}:${publishedQuiz.id}`}))`
     );
     const status = await getAttemptStatus(publishedQuiz, profile.id, tx);
-    if (status.left === 0) return null;
+    if (status.pending) return { error: COPY_PENDING } as const;
+    if (status.left === 0) return { error: NO_ATTEMPT_LEFT } as const;
 
     const [tentative] = await tx
       .insert(quizTentatives)
@@ -132,9 +159,20 @@ export async function submitQuizAttempt(
         quizId: parsed.data.quizId,
         userId: profile.id,
         score,
-        totalQuestions: questions.length,
+        totalPoints: total,
+        status: pending ? "a_corriger" : "corrigee",
       })
       .returning({ id: quizTentatives.id });
+
+    if (freeRows.length > 0) {
+      await tx.insert(quizReponsesNotees).values(
+        freeRows.map((r) => ({
+          tentativeId: tentative.id,
+          questionId: r.questionId,
+          answer: r.answer,
+        }))
+      );
+    }
 
     if (safeRows.length > 0) {
       await tx.insert(quizReponses).values(
@@ -146,17 +184,21 @@ export async function submitQuizAttempt(
       );
     }
 
-    return { tentativeId: tentative.id, status };
+    return { tentativeId: tentative.id, status, error: null };
   });
-  if (!saved) return { error: NO_ATTEMPT_LEFT };
+  if (saved.error !== null) return { error: saved.error };
 
   const { status } = saved;
   const attemptsLeft = status.left === null ? null : status.left - 1;
-  const passedNow = isPassing(score, questions.length, publishedQuiz.passingScore);
-  const showCorrections = canSeeCorrections(publishedQuiz, {
-    left: attemptsLeft,
-    passed: status.passed || passedNow,
-  });
+  // Une copie en attente n'est ni réussie ni ratée tant qu'elle n'est pas
+  // corrigée, et sa correction (le corrigé des réponses libres) attend.
+  const passedNow = !pending && isPassing(score, total, publishedQuiz.passingScore);
+  const showCorrections =
+    !pending &&
+    canSeeCorrections(publishedQuiz, {
+      left: attemptsLeft,
+      passed: status.passed || passedNow,
+    });
   // Un premier quiz réussi peut terminer la thématique.
   if (passedNow && !status.passed) {
     await syncCertificates(profile.id, access);
@@ -165,7 +207,8 @@ export async function submitQuizAttempt(
   return {
     tentativeId: saved.tentativeId,
     score,
-    total: questions.length,
+    total,
+    pending,
     corrections: showCorrections ? corrections : [],
     showCorrections,
     attemptsLeft,

@@ -4,7 +4,11 @@ import { Check } from "lucide-react";
 
 import { CertificateDocument } from "@/components/public/certificate-document";
 import { CopyLinkButton } from "@/components/public/copy-link-button";
-import { certificatePath, normalizeCertificateCode } from "@/lib/certificates";
+import {
+  certificatePath,
+  evaluationsLabel,
+  normalizeCertificateCode,
+} from "@/lib/certificates";
 import { getCertificateByCode } from "@/lib/db/queries/certificates";
 import { siteOpenGraph } from "@/lib/metadata";
 
@@ -104,9 +108,10 @@ export default async function CertificatePage({ params }: Props) {
             {c.recipientName} a validé
           </h1>
           <p className="leading-relaxed text-muted-foreground">
-            Ce certificat est délivré automatiquement lorsque toutes les leçons
-            d&apos;une thématique sont lues et que chacun de ses quiz est réussi
-            avec au moins le score demandé par l&apos;enseignant.
+            Ce certificat est délivré lorsque toutes les leçons d&apos;une
+            thématique sont lues et que chacune de ses évaluations (quiz,
+            copies corrigées, évaluations orales notées par
+            l&apos;enseignant) est réussie avec au moins le score demandé.
           </p>
           <p className="text-sm leading-relaxed text-muted-foreground">
             Taalib est la plateforme de cours du programme Bayān. Cette page ne
@@ -120,7 +125,7 @@ export default async function CertificatePage({ params }: Props) {
           />
           {c.quizTitles.length > 0 && (
             <ValidatedList
-              label={`${c.quizTitles.length} quiz réussi${c.quizTitles.length > 1 ? "s" : ""}`}
+              label={evaluationsLabel(c.quizTitles.length)}
               items={c.quizTitles}
             />
           )}

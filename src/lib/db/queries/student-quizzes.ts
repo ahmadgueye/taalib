@@ -8,6 +8,7 @@ import {
 } from "@/lib/db/queries/quiz-tentatives";
 import { cours, quiz, thematiques } from "@/lib/db/schema";
 import { canSeeQuiz, type ContentAccess } from "@/lib/content-access";
+import type { QuizFormat } from "@/lib/quiz-grading";
 import { quizListStatus, type QuizListStatus } from "@/lib/quiz-list";
 
 export type StudentQuiz = {
@@ -16,6 +17,7 @@ export type StudentQuiz = {
   coursTitle: string;
   thematiqueTitle: string;
   passingScore: number;
+  format: QuizFormat;
   status: QuizListStatus;
   // Tentatives restantes ; null = illimité.
   left: number | null;
@@ -37,6 +39,7 @@ export const getStudentQuizzes = cache(async function getStudentQuizzes(
       title: quiz.title,
       passingScore: quiz.passingScore,
       maxAttempts: quiz.maxAttempts,
+      format: quiz.format,
       thematiqueTitle: thematiques.title,
       coursTitle: cours.title,
     })
@@ -65,6 +68,7 @@ export const getStudentQuizzes = cache(async function getStudentQuizzes(
       passingScore: r.passingScore,
       maxAttempts: r.maxAttempts,
       extra: extras.get(r.id) ?? 0,
+      format: r.format,
       score,
     });
     return {
@@ -73,9 +77,13 @@ export const getStudentQuizzes = cache(async function getStudentQuizzes(
       coursTitle: r.coursTitle,
       thematiqueTitle: r.thematiqueTitle,
       passingScore: r.passingScore,
+      format: r.format,
       status,
       left,
-      best: score ? { score: score.bestScore, total: score.bestTotal } : null,
+      best:
+        score && score.correctedCount > 0
+          ? { score: score.bestScore, total: score.bestTotal }
+          : null,
       attemptsCount: score?.attemptsCount ?? 0,
     };
   });

@@ -4,6 +4,9 @@ import { quiz, quizChoix, quizQuestions } from "@/lib/db/schema";
 
 const mocks = vi.hoisted(() => ({
   existing: [] as { id: string; choix: { id: string }[] }[],
+  current: undefined as
+    | { format: string; tentatives: { id: string }[] }
+    | undefined,
   ops: [] as { op: string; table: unknown; values?: unknown }[],
 }));
 
@@ -49,6 +52,7 @@ vi.mock("@/lib/db", () => {
     db: {
       transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
       update: tx.update,
+      query: { quiz: { findFirst: async () => mocks.current } },
     },
   };
 });
@@ -77,6 +81,7 @@ function opsOn(table: unknown, op: string) {
 
 beforeEach(() => {
   mocks.ops = [];
+  mocks.current = { format: "ecrit", tentatives: [] };
   mocks.existing = [
     { id: Q1, choix: [{ id: C1 }, { id: C2 }] },
     { id: Q2, choix: [] },
@@ -201,5 +206,51 @@ describe("reorderQuiz", () => {
       { orderIndex: 0 },
       { orderIndex: 1 },
     ]);
+  });
+});
+
+describe("updateQuiz format", () => {
+  it("refuses to change the format of a quiz that already has attempts", async () => {
+    mocks.current = { format: "ecrit", tentatives: [{ id: "t1" }] };
+    const formData = quizForm([
+      { prompt: "Maîtrise", type: "critere_oral", points: 10, choix: [] },
+    ]);
+    formData.set("format", "oral");
+    const result = await updateQuiz("quiz-1", undefined, formData);
+    expect(result?.error).toMatch(/format/);
+    expect(mocks.ops).toEqual([]);
+  });
+
+  it("saves an oral with its grid, its private questions and no attempt limit", async () => {
+    mocks.existing = [];
+    mocks.current = { format: "oral", tentatives: [] };
+    const formData = quizForm([
+      {
+        prompt: "Maîtrise",
+        type: "critere_oral",
+        points: 10,
+        preparation: "Que dit le verset ?",
+        choix: [],
+      },
+    ]);
+    formData.set("format", "oral");
+    formData.set("maxAttempts", "3");
+    const result = await updateQuiz("quiz-1", undefined, formData);
+    expect(result?.error).toBeUndefined();
+    const [update] = opsOn(quiz, "update");
+    expect(update.values).toMatchObject({ format: "oral", maxAttempts: null });
+    const inserted = opsOn(quizQuestions, "insert").map((o) => o.values);
+    expect(inserted).toMatchObject([
+      { type: "critere_oral", points: 10, preparation: "Que dit le verset ?" },
+    ]);
+  });
+
+  it("refuses an oral without a grading criterion", async () => {
+    const formData = quizForm([
+      { prompt: "Que dit le verset ?", type: "reponse_libre", choix: [] },
+    ]);
+    formData.set("format", "oral");
+    const result = await updateQuiz("quiz-1", undefined, formData);
+    expect(result?.error).toMatch(/critère/);
   });
 });

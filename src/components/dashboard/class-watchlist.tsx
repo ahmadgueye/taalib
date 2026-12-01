@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Clock, HelpCircle, Lock } from "lucide-react";
+import { ChevronRight, Clock, HelpCircle, Lock, Mic } from "lucide-react";
 
 import { GrantAttemptButton } from "@/components/dashboard/grant-attempt-button";
 import type { ClassWatchlist as Watchlist } from "@/lib/class-progress";
@@ -54,7 +54,8 @@ function Group({
 }
 
 // Ce qui demande l'attention de l'enseignant, classe par classe : élèves
-// bloqués sur un quiz, élèves inactifs, quiz que la classe rate.
+// bloqués sur un quiz, évaluations orales à noter, élèves inactifs, quiz que
+// la classe rate.
 export function ClassWatchlist({
   lists,
   now,
@@ -108,6 +109,30 @@ export function ClassWatchlist({
                   </span>
                   <GrantAttemptButton quizId={b.quizId} userId={b.userId} />
                 </div>
+              ))}
+            </Group>
+
+            <Group
+              icon={Mic}
+              title="Évaluations orales à noter"
+              count={c.oralsToGrade.length}
+              moreHref={classHref}
+            >
+              {c.oralsToGrade.slice(0, MAX_ROWS).map((o) => (
+                <Link
+                  key={`${o.userId}-${o.quizId}`}
+                  href={`${classHref}/quiz/${o.quizId}/oral/${o.userId}`}
+                  className={`${rowClass} transition-colors hover:bg-muted`}
+                >
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{o.name}</span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {o.quizTitle}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-primary">Noter</span>
+                </Link>
               ))}
             </Group>
 

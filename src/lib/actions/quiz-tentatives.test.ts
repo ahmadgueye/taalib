@@ -17,7 +17,11 @@ const mocks = vi.hoisted(() => ({
   tentativeValues: vi.fn(),
   reponsesValues: vi.fn(),
   getContentAccess: vi.fn(),
-  previousAttempts: [] as { score: number; totalQuestions: number }[],
+  previousAttempts: [] as {
+    score: number;
+    totalPoints: number;
+    status: "corrigee" | "a_corriger";
+  }[],
   extra: 0,
 }));
 
@@ -73,6 +77,7 @@ beforeEach(() => {
     passingScore: 80,
     maxAttempts: null,
     hideCorrections: false,
+    format: "ecrit",
   });
   mocks.previousAttempts = [];
   mocks.extra = 0;
@@ -82,6 +87,8 @@ beforeEach(() => {
       id: Q1,
       prompt: "Q1",
       explanation: null,
+      type: "qcm",
+      points: 1,
       orderIndex: 0,
       choix: [choix(A, true, 0), choix(B, false, 1)],
     },
@@ -89,6 +96,8 @@ beforeEach(() => {
       id: Q2,
       prompt: "Q2 (multi)",
       explanation: "parce que",
+      type: "qcm",
+      points: 1,
       orderIndex: 1,
       choix: [choix(C, true, 0), choix(D, true, 1), choix(E, false, 2)],
     },
@@ -181,7 +190,8 @@ describe("submitQuizAttempt", () => {
       quizId: QUIZ,
       userId: "user-1",
       score: 1,
-      totalQuestions: 2,
+      totalPoints: 2,
+      status: "corrigee",
     });
   });
 
@@ -228,13 +238,14 @@ describe("submitQuizAttempt access", () => {
         passingScore: 80,
         maxAttempts: 2,
         hideCorrections: true,
+        format: "ecrit",
       });
     });
 
     it("refuses an attempt once the limit is used, without saving it", async () => {
       mocks.previousAttempts = [
-        { score: 0, totalQuestions: 2 },
-        { score: 1, totalQuestions: 2 },
+        { score: 0, totalPoints: 2, status: "corrigee" as const },
+        { score: 1, totalPoints: 2, status: "corrigee" as const },
       ];
       const res = await submitQuizAttempt(QUIZ, perfect);
       expect(res).toEqual({
@@ -245,8 +256,8 @@ describe("submitQuizAttempt access", () => {
 
     it("counts attempts granted on top of the limit", async () => {
       mocks.previousAttempts = [
-        { score: 0, totalQuestions: 2 },
-        { score: 0, totalQuestions: 2 },
+        { score: 0, totalPoints: 2, status: "corrigee" as const },
+        { score: 0, totalPoints: 2, status: "corrigee" as const },
       ];
       mocks.extra = 1;
       const res = await submitQuizAttempt(QUIZ, failing);
@@ -273,15 +284,89 @@ describe("submitQuizAttempt access", () => {
     });
 
     it("stays passed after a failed retry of a passed quiz", async () => {
-      mocks.previousAttempts = [{ score: 2, totalQuestions: 2 }];
+      mocks.previousAttempts = [{ score: 2, totalPoints: 2, status: "corrigee" as const }];
       const res = await submitQuizAttempt(QUIZ, failing);
       expect(res).toMatchObject({ passed: true, attemptPassed: false });
     });
 
     it("shows the corrections after the last attempt", async () => {
-      mocks.previousAttempts = [{ score: 0, totalQuestions: 2 }];
+      mocks.previousAttempts = [{ score: 0, totalPoints: 2, status: "corrigee" as const }];
       const res = await submitQuizAttempt(QUIZ, failing);
       expect(res).toMatchObject({ attemptsLeft: 0, showCorrections: true });
     });
+  });
+});
+
+describe("submitQuizAttempt with free answers and orals", () => {
+  const Q3 = "22222222-2222-4222-8222-222222222223";
+
+  beforeEach(() => {
+    mocks.findMany.mockResolvedValue([
+      {
+        id: Q1,
+        prompt: "Q1",
+        explanation: null,
+        type: "qcm",
+        points: 1,
+        orderIndex: 0,
+        choix: [choix(A, true, 0), choix(B, false, 1)],
+      },
+      {
+        id: Q3,
+        prompt: "Explique",
+        explanation: "Corrigé secret",
+        type: "reponse_libre",
+        points: 3,
+        orderIndex: 1,
+        choix: [],
+      },
+    ]);
+  });
+
+  it("saves a copy to correct with the free answer and hides the correction", async () => {
+    const res = await submitQuizAttempt(QUIZ, [
+      { questionId: Q1, choixIds: [A] },
+      { questionId: Q3, choixIds: [], text: "Ma réponse" },
+    ]);
+    expect(res).toMatchObject({
+      score: 1,
+      total: 4,
+      pending: true,
+      showCorrections: false,
+      corrections: [],
+      passed: false,
+      attemptPassed: false,
+    });
+    expect(mocks.tentativeValues).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "a_corriger", score: 1, totalPoints: 4 })
+    );
+    const stored = mocks.reponsesValues.mock.calls.flatMap(([rows]) => rows);
+    expect(stored).toContainEqual({
+      tentativeId: "tentative-1",
+      questionId: Q3,
+      answer: "Ma réponse",
+    });
+  });
+
+  it("refuses a new attempt while a copy waits for correction", async () => {
+    mocks.previousAttempts = [{ score: 1, totalPoints: 4, status: "a_corriger" }];
+    const res = await submitQuizAttempt(QUIZ, [{ questionId: Q1, choixIds: [A] }]);
+    expect(res).toMatchObject({ error: expect.stringMatching(/correction/) });
+    expect(mocks.tentativeValues).not.toHaveBeenCalled();
+  });
+
+  it("refuses an oral or a homework: only the teacher grades it", async () => {
+    mocks.findQuiz.mockResolvedValue({
+      id: QUIZ,
+      passingScore: 80,
+      maxAttempts: null,
+      hideCorrections: false,
+      format: "oral",
+    });
+    const res = await submitQuizAttempt(QUIZ, []);
+    expect(res).toEqual({
+      error: "Cette évaluation se passe avec ton enseignant.",
+    });
+    expect(mocks.findMany).not.toHaveBeenCalled();
   });
 });

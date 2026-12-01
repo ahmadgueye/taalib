@@ -159,8 +159,25 @@ l'ouverture du menu, par `GET /api/compte/menu`.
 ## Quiz
 
 Un quiz (`quiz`) appartient à une thématique et contient des questions
-ordonnées (`quiz_questions`, type `qcm` ou `vrai_faux`), chacune avec ses
-choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
+ordonnées (`quiz_questions`), chacune avec un barème (`points`) : 1 point
+pour un QCM ou un Vrai/Faux, un barème au demi-point choisi par l'admin pour
+une réponse libre ou un critère d'oral. Le **format** du quiz (`quiz.format`) dit qui le
+corrige :
+
+- **Contrôle des connaissances** (`ecrit`, défaut) — passé sur la plateforme. Questions `qcm` et
+  `vrai_faux` (avec leurs choix, `quiz_choix`, un ou plusieurs marqués
+  `is_correct`), corrigées à la soumission, et `reponse_libre`, rédigée par
+  l'élève et notée par l'admin (voir [Copies et
+  corrections](#copies-et-corrections)).
+- **Évaluation orale** (`oral`) — passée **hors plateforme** : un oral avec
+  l'enseignant ou une vidéo de lecture envoyée par l'élève (aucune date ni
+  dépôt de fichier dans l'app ; les consignes disent comment). L'admin s'en
+  sert pour préparer et noter. Voir [Évaluations orales](#évaluations-orales).
+  Le libellé du format (`formatLabel`, `lib/quiz-grading.ts`) apparaît dans
+  l'éditeur, au-dessus du titre de la page du quiz et dans les listes.
+
+Chaque quiz a un seuil de réussite (`passingScore`, en % des points). Dans la suite, « quiz » désigne toutes ces
+évaluations.
 
 - **Édition (dashboard)** — `/dashboard/quiz/[id]` réunit les questions et
   les réglages du quiz (thématique, titre, statut, score minimum) en deux
@@ -214,6 +231,14 @@ choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
   changent), et un lien « Voir mon crédit » vers la facturation de la
   console Anthropic : l'API ne donne pas le solde restant. Le plafond de
   dépense se règle aussi dans la console.
+  Pour une évaluation orale, le bouton devient « Préparer avec l'IA »
+  (`generateOralPreparation`, `generateOral`) : Claude écrit, pour chaque
+  critère, les questions à poser avec leur réponse attendue, ajoutées à ses
+  « Mes questions » (`formatOralQuestions`, `lib/oral-preparation.ts`). Si
+  les cases sont cochées, il propose aussi les consignes et une nouvelle
+  grille de 2 à 5 critères sur 20 points, qui remplacent les actuelles ;
+  sinon il reprend la grille de l'admin, dans l'ordre. Les cases sont
+  cochées d'office quand consignes ou grille sont encore vides.
 - **Mise à jour en place** — chaque question et chaque choix garde son id
   d'un enregistrement à l'autre (`syncQuestions`) : corriger un énoncé ou un
   choix ne touche pas aux réponses déjà données par les élèves, et l'écran de
@@ -231,18 +256,35 @@ choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
   restent. Retirer un choix déjà coché, supprimer une thématique ou un
   cours efface aussi des réponses, sans avertissement dédié pour l'instant.
 
+- **Réglages selon le format** — l'éditeur propose le Format dans les
+  Réglages, puis les types de questions permis
+  (`checkQuestionsForFormat`, `lib/actions/quiz-questions.schema.ts`) :
+  QCM, Vrai/Faux et Réponse libre pour un écrit ; seulement des critères
+  de notation pour une évaluation orale (au moins un). L'onglet Questions
+  devient « Grille », et chaque critère a un champ « Mes questions
+  (privées) » (`quiz_questions.preparation`) ; la description devient « Consignes pour
+  l'élève », et la limite de tentatives, « Masquer la correction »,
+  l'import et l'aperçu élève disparaissent. Passer d'un format à l'autre remplace des questions encore
+  vides ; le format d'un quiz déjà tenté ne change plus (`updateQuiz` le
+  refuse). Le champ « Explication » sert de corrigé pour une réponse libre
+  (montré à l'élève une fois noté) et de descriptif pour un critère (montré
+  avec la grille).
 - **Liste** — `/quiz` réunit tous les quiz débloqués de l'élève (tous les
   quiz publiés pour le staff), dans l'ordre du programme
   (`getStudentQuizzes`, `lib/db/queries/student-quizzes.ts`). Chacun a un
   statut (`lib/quiz-list.ts`) : à faire (jamais tenté), à retenter (raté,
-  des tentatives restent), plus de tentative, réussi. Trois filtres en
+  des tentatives restent), plus de tentative, réussi, en correction (copie
+  envoyée, pas encore notée) et, pour une évaluation orale pas encore
+  réussie, « Évaluation orale ». Trois filtres en
   onglets, gardés dans l'URL (`?filtre=`) et filtrés côté navigateur
   (`quiz-list-view.tsx`, sans aller-retour serveur) : « À faire » par défaut (jamais
-  tentés d'abord, puis à retenter ; son compteur est mis en avant),
+  tentés d'abord, puis à retenter et évaluations orales à préparer, puis copies en
+  correction ; son compteur est mis en avant),
   « Réussis », « Échoués » (tout quiz raté). « Quiz » est dans l'en-tête et
   dans la barre du bas sur mobile, à la place de « Recherche », avec une
   pastille orange (`quiz-count-badge.tsx`) du nombre de quiz à faire ou à
-  retenter, calculé par le layout public (`countPendingQuizzes`) ; pas de
+  retenter sur la plateforme (ni copie en correction, ni oral), calculé par
+  le layout public (`countPendingQuizzes`) ; pas de
   pastille pour le staff, ni quand tout est fait. Elle se met à jour après
   une tentative (le quiz rafraîchit la page).
 - **Passage** — `/quiz/[id]` (`quiz-attempt.tsx`) rappelle en haut le
@@ -263,9 +305,10 @@ choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
   depuis le payload soumis par le client, avant de calculer le score. Une
   question à choix multiples n'est juste que si l'ensemble coché est
   **exactement** l'ensemble des bonnes réponses. Chaque passage crée une
-  ligne `quiz_tentatives` (score, total) et des `quiz_reponses` (choix
-  cochés par question) — l'historique complet est gardé, pas seulement le
-  meilleur score.
+  ligne `quiz_tentatives` (`score` et `total_points`, en points) et des
+  `quiz_reponses` (choix cochés par question) — l'historique complet est
+  gardé, pas seulement le meilleur score. Une question juste rapporte tout
+  son barème, une question fausse 0.
 - **Limite de tentatives** — facultative, dans les Réglages du quiz
   (`quiz.maxAttempts`, vide = illimité). `submitQuizAttempt` compte les
   tentatives dans la transaction (verrou par étudiant et par quiz) et refuse
@@ -278,11 +321,15 @@ choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
   réussi ni épuisé ses tentatives, à la soumission comme dans l'historique
   (`canSeeCorrections`, `lib/quiz-attempts.ts`).
 - **Score et seuil** — `quiz.passingScore` (0-100, défaut 80) est un seuil en
-  pourcentage. `getQuizScores()` (`lib/db/queries/quiz-tentatives.ts`) calcule
-  le meilleur score obtenu par un utilisateur sur un quiz ; c'est ce meilleur
-  score qui est comparé au seuil, aussi bien pour l'affichage
-  (`quiz-item.tsx`, badge vert si un score existe) que pour terminer une étape de
-  la [feuille de route](#feuille-de-route).
+  pourcentage des points. `getQuizScores()` (`lib/db/queries/quiz-tentatives.ts`,
+  résumé par `summarizeAttempts`) calcule le meilleur score obtenu par un
+  utilisateur sur un quiz, **parmi ses seules tentatives corrigées** (une
+  copie en attente compte comme tentative, `pendingCount`, mais pas comme
+  note) ; c'est ce meilleur score qui est comparé au seuil
+  (`isPassingTentative`, `lib/quiz-attempts.ts`), aussi bien pour l'affichage
+  (`quiz-item.tsx`) que pour terminer une étape de la [feuille de
+  route](#feuille-de-route). Les scores s'affichent au demi-point, à la
+  française (`formatScore`, `lib/quiz-grading.ts`).
 - **Historique (élève)** — `/compte` liste chaque quiz tenté (meilleur score,
   nombre de tentatives) et renvoie vers `/quiz/[id]/historique`, qui liste
   chronologiquement les tentatives (`getTentativesForQuiz`). Chaque tentative
@@ -313,28 +360,101 @@ choix (`quiz_choix`, un ou plusieurs marqués `is_correct`).
   statistiques, les étudiants de la classe — y compris ceux qui n'ont pas
   tenté le quiz — avec « Accorder une tentative », et la réussite par
   question limitée à la classe (`getQuizSubmissionStats` et
-  `getQuizQuestionStats` acceptent une liste d'étudiants). Le suivi s'ouvre
-  toujours sur « Par étudiant ».
+  `getQuizQuestionStats` acceptent une liste d'étudiants ; seules les
+  questions corrigées automatiquement ont un taux de réussite). Le suivi
+  s'ouvre toujours sur « Par étudiant ». Pour une évaluation orale, la page
+  liste chaque élève avec sa meilleure note et « Noter » / « Nouvelle
+  session ».
+
+### Copies et corrections
+
+Une tentative d'un quiz écrit qui contient une **réponse libre** est
+enregistrée `a_corriger` (`quiz_tentatives.status`) : `score` ne compte que
+la partie corrigée automatiquement, et le texte de chaque réponse libre est
+gardé dans `quiz_reponses_notees` (`answer`, `points` à null).
+
+- **Côté élève** — la réponse libre est une zone de texte
+  (`quiz-attempt.tsx`). Après « Valider », la carte « Copie envoyée »
+  remplace le score ; la page du quiz dit « Ta copie est en cours de
+  correction » et ne propose pas de nouvelle tentative tant qu'elle n'est
+  pas notée (`submitQuizAttempt` la refuse aussi). La copie compte dans la
+  limite de tentatives. Une fois notée, l'historique montre la note, le
+  commentaire général et, par question, la réponse, les points, le
+  commentaire et le corrigé (`QuizCorrections`). Le corrigé et les bonnes
+  réponses ne sont jamais envoyés avant la correction.
+- **File de correction (admin)** — `/dashboard/corrections` (lien
+  « Corrections » de la sidebar admin, avec une pastille du nombre de copies,
+  `countPendingCopies`) liste les copies `a_corriger`, les plus anciennes
+  d'abord, filtrables par classe (`?classe=`). `/dashboard/corrections/[id]`
+  résume la partie automatique puis, pour chaque réponse libre : énoncé,
+  corrigé, réponse, note (0 au barème, au demi-point) et commentaire, plus un
+  commentaire général. « Valider la copie » (`gradeCopy`,
+  `lib/actions/quiz-corrections.ts`, réservé à l'admin, verrou par copie)
+  ajoute les points à `score`, passe la tentative `corrigee` (`graded_by`,
+  `graded_at`, `comment`) puis délivre le certificat si c'était la dernière
+  évaluation de la thématique (`syncCertificatesForStudent`). Une copie déjà
+  corrigée s'affiche telle que l'élève la voit.
+- Les copies à corriger apparaissent aussi dans l'**À traiter** de
+  l'accueil du dashboard (« N copies à corriger ») et de la fiche élève
+  (« Corriger »), et dans les soumissions (« À corriger », « Corriger la
+  copie »). Une copie en attente n'est ni réussie, ni ratée, ni bloquante
+  dans le suivi de classe (`pending` dans `lib/class-progress.ts`).
+
+### Évaluations orales
+
+Un quiz au format `oral` (« Évaluation orale ») se passe hors plateforme. Il se note
+avec une **grille** de critères (`critere_oral`, avec barème et
+descriptif, montrés à l'élève). Chaque critère peut porter les **questions**
+que l'admin posera pour l'évaluer (`quiz_questions.preparation`, texte
+libre avec les réponses attendues), jamais montrées à l'élève : les
+requêtes publiques ne lisent pas la colonne (`getQuizForAttempt` choisit
+ses colonnes, `buildCorrections` ne la recopie pas).
+
+- **Côté élève** — `/quiz/[id]` montre les consignes (description du quiz),
+  la grille et le seuil, et « Cette évaluation se passe avec ton
+  enseignant » tant qu'il n'est pas réussi ; aucune soumission possible
+  (`submitQuizAttempt` refuse). Les sessions notées apparaissent dans
+  l'historique avec la grille et le commentaire.
+- **Noter (admin)** — `/dashboard/classes/[id]/quiz/[quizId]/oral/[userId]`
+  (depuis la page du quiz pour la classe, la fiche élève ou « À
+  surveiller ») : les consignes, puis la grille, chaque critère avec ses
+  questions au-dessus de sa note, un commentaire général, et l'historique des sessions. « Enregistrer la note »
+  (`recordOralSession`) crée une **session** (tentative `corrigee`) avec une
+  ligne `quiz_reponses_notees` par critère (points, commentaire) ; l'élève
+  doit voir l'évaluation. Repasser l'oral, sur décision
+  de l'admin, crée une nouvelle session ; la meilleure compte.
+- Une session saisie par l'admin n'est pas une activité de l'élève : elle ne
+  compte pas dans la dernière activité (`byStudent`). Un oral n'est jamais
+  « bloqué » ni « peu réussi » ; tant qu'il n'est pas réussi, il figure dans
+  « Évaluations orales à noter » (`oralsToGrade`, accueil du dashboard) et
+  dans l'À traiter de la fiche élève.
 
 ## Certificats
 
 Un étudiant reçoit un **certificat** pour chaque thématique validée : la
 même règle que l'étape « Terminé » de la [feuille de route](#feuille-de-route)
-(tout le contenu publié débloqué, toutes les leçons lues, tous les quiz
-réussis). Rien n'est saisi par l'enseignant.
+(tout le contenu publié débloqué, toutes les leçons lues, toutes les
+évaluations réussies). Chaque évaluation programmée dans la thématique —
+quiz, copie corrigée, évaluation orale — doit atteindre **son** seuil : une
+évaluation sous son seuil bloque le certificat, quelle que soit la moyenne.
+Une copie en attente ou un oral pas encore noté laisse la thématique en
+cours. Le certificat ne porte ni note ni mention : il atteste que tout a été
+validé.
 
 - **Émission** — `issueCertificates` (`lib/db/queries/certificates.ts`)
   crée une ligne `certificates` par thématique terminée qui n'en a pas
   encore. Elle tourne dans `markRessourceCompleted` et `submitQuizAttempt`
   (via `syncCertificates`, quand une leçon lue ou un premier quiz réussi
-  termine la thématique : la date est celle de la validation), et sur
+  termine la thématique : la date est celle de la validation), dans
+  `gradeCopy` et `recordOralSession` pour l'élève noté
+  (`syncCertificatesForStudent`), et sur
   l'accueil et `/compte`, pour rattraper une thématique terminée sans action
   de l'étudiant (l'enseignant a retiré la dernière leçon qui restait). Le
   staff n'a pas de feuille de route, donc pas de certificat.
 - **Acquis** — un certificat n'est jamais retiré : si l'enseignant ajoute
   ensuite une leçon ou un quiz, l'étape repasse « en cours » mais le
   certificat reste. Les titres (thématique, cours) et la
-  liste des leçons lues et des quiz réussis sont figés à l'émission ;
+  liste des leçons lues et des évaluations réussies sont figés à l'émission ;
   supprimer la thématique garde le certificat (`thematique_id` passe à
   null). Seul le nom du titulaire est lu dans son profil, pour qu'une faute
   corrigée se reflète partout.
@@ -344,7 +464,7 @@ réussis). Rien n'est saisi par l'enseignant.
 - **Page publique** — `/certificats/[numéro]`, ouverte sans compte (absente
   de `PROTECTED_PREFIXES` dans `proxy.ts`) mais jamais indexée (`noindex`).
   Elle montre le certificat (`certificate-document.tsx` : bandeau aux logos
-  de Taalib et de Bayān, texte, motif, signature du fondateur (« M. Ahmad », puis « Ahmad, Fondateur Bayān »
+  de Taalib et de Bayān, motif, signature du fondateur (« M. Ahmad », puis « Ahmad, Fondateur Bayān »
   en écriture manuscrite stylisée, Herr Von Muellerhoff avec des lettres
   légèrement désalignées, et non sa vraie
   signature puisque la page est publique), sceau, QR code vers la page,
@@ -358,7 +478,8 @@ réussis). Rien n'est saisi par l'enseignant.
   L'adresse imprimée et le QR code viennent de `NEXT_PUBLIC_SITE_URL`.
 - **Accès** — sur la feuille de route, une étape validée porte « Voir le
   certificat » ; la page de la thématique, un encart « Thématique validée »
-  avec « Voir mon certificat » ; `/compte`, l'onglet Certificats. Sans nom,
+  avec « Voir mon certificat » ; `/compte`, l'onglet Certificats. Côté admin, la fiche élève liste ses
+  certificats (thématique, date, lien vers la page publique). Sans nom,
   `/compte` invite à l'ajouter et ne propose pas encore les liens.
 - Le logo Bayān (`public/brand/bayan-mark-*.png`) vient de bayanun.com.
 
@@ -700,8 +821,8 @@ elle qui détermine ce qu'un étudiant voit, voir
   - **Dernière activité** : la plus récente entre une leçon lue et un quiz
     passé, toutes classes confondues ; signalée au-delà de 7 jours
     (`INACTIVE_AFTER_DAYS`) ou en l'absence d'activité. Les versets marqués
-    n'y comptent pas : c'est l'admin qui les marque après une récitation, ce
-    n'est pas une action de l'étudiant.
+    et les sessions d'évaluation orale n'y comptent pas : c'est l'admin qui
+    les saisit, ce n'est pas une action de l'étudiant.
   Tri par colonne, les moins avancés en leçons d'abord. Les anciens élèves
   sont repliés à part et jugés sur ce qui était débloqué avant leur départ.
   Réservé à l'admin, comme le reste de la page.
@@ -710,7 +831,8 @@ elle qui détermine ce qu'un étudiant voit, voir
     `buildClassWatchlist`, affichage `class-watchlist.tsx`), seulement les
     classes qui ont quelque chose à signaler, et sans les anciens élèves :
     les étudiants bloqués sur un quiz, avec « Accorder une tentative » sur
-    place ; les quiz peu réussis (au moins 2 étudiants l'ont tenté
+    place ; les évaluations orales à noter (débloquées, pas encore réussies),
+    vers la page de notation ; les quiz peu réussis (au moins 2 étudiants l'ont tenté
     — `STRUGGLING_MIN_ATTEMPTED` — et moins de la moitié l'a réussi), qui
     ouvrent la page du quiz pour la classe ; les étudiants inactifs depuis
     plus de 7 jours, les plus anciens d'abord. Un nouvel inscrit n'est
@@ -722,9 +844,11 @@ elle qui détermine ce qu'un étudiant voit, voir
     (téléphone au format international, date de naissance avec l'âge,
     adresse), « Marquer une récitation » en haut, les mêmes chiffres en
     cartes, puis un bloc **À traiter** qui n'apparaît que s'il y a quelque
-    chose à faire : quiz bloqués (raté, sans tentative restante) avec
+    chose à faire : copies à corriger (« Corriger »), évaluations orales
+    à noter (« Noter »), quiz bloqués (raté, sans tentative restante) avec
     « Accorder une tentative » (`grant-attempt-button.tsx`), inactivité,
-    versets à renforcer et remarques ouvertes. Pensée pour faire le point
+    versets à renforcer et remarques ouvertes. Vient ensuite le bloc
+    **Certificats** de l'élève. Pensée pour faire le point
     d'un coup d'œil sur ordinateur, la suite tient sur deux colonnes
     (empilées sur un écran étroit) :
     - **Cours** : un bloc par cours, ouvert par défaut et repliable, avec

@@ -16,7 +16,10 @@ import { z } from "zod";
 
 import { requireContributor } from "@/lib/auth/get-session";
 import { setFlash } from "@/lib/actions/flash";
-import { questionsSchema } from "@/lib/actions/quiz-questions.schema";
+import {
+  checkQuestionsForFormat,
+  questionsSchema,
+} from "@/lib/actions/quiz-questions.schema";
 import { revalidateCoursTree } from "@/lib/actions/revalidate-tree";
 import { db } from "@/lib/db";
 import { getQuizWithQuestions } from "@/lib/db/queries/quiz";
@@ -48,6 +51,7 @@ const quizSchema = z.object({
       .nullable()
   ),
   hideCorrections: z.preprocess((v) => v === "true", z.boolean()),
+  format: z.enum(["ecrit", "oral"]).catch("ecrit"),
 });
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -64,8 +68,14 @@ function parseQuizForm(formData: FormData) {
     passingScore: formData.get("passingScore"),
     maxAttempts: formData.get("maxAttempts"),
     hideCorrections: formData.get("hideCorrections"),
+    format: formData.get("format"),
   });
   if (!meta.success) return { error: meta.error.issues[0].message };
+  // Évaluation orale : pas de tentative côté élève, l'admin note chaque session.
+  if (meta.data.format !== "ecrit") {
+    meta.data.maxAttempts = null;
+    meta.data.hideCorrections = false;
+  }
 
   let raw: unknown;
   try {
@@ -84,6 +94,9 @@ function parseQuizForm(formData: FormData) {
           : issue.message,
     };
   }
+
+  const formatError = checkQuestionsForFormat(meta.data.format, questions.data);
+  if (formatError) return { error: formatError };
 
   return { meta: meta.data, questions: questions.data };
 }
@@ -124,6 +137,8 @@ async function syncQuestions(tx: Tx, quizId: string, questions: Questions) {
       prompt: question.prompt,
       type: question.type,
       explanation: question.explanation || null,
+      preparation: question.preparation || null,
+      points: question.points,
     };
     const choixOfQuestion =
       question.id !== undefined ? existingChoix.get(question.id) : undefined;
@@ -205,6 +220,7 @@ export async function createQuiz(
         passingScore: meta.passingScore,
         maxAttempts: meta.maxAttempts,
         hideCorrections: meta.maxAttempts !== null && meta.hideCorrections,
+        format: meta.format,
         addedBy: profile.id,
       })
       .returning({ id: quiz.id });
@@ -229,6 +245,20 @@ export async function updateQuiz(
   if ("error" in parsed) return { error: parsed.error };
   const { meta, questions } = parsed;
 
+  // Changer le format d'un quiz déjà passé mélangerait des copies et des
+  // sessions d'oral : on le refuse.
+  const current = await db.query.quiz.findFirst({
+    where: eq(quiz.id, id),
+    columns: { format: true },
+    with: { tentatives: { columns: { id: true }, limit: 1 } },
+  });
+  if (current && current.format !== meta.format && current.tentatives.length > 0) {
+    return {
+      error:
+        "Ce quiz a déjà des tentatives : son format ne peut plus changer. Créez une nouvelle évaluation.",
+    };
+  }
+
   await db.transaction(async (tx) => {
     await tx
       .update(quiz)
@@ -240,6 +270,7 @@ export async function updateQuiz(
         passingScore: meta.passingScore,
         maxAttempts: meta.maxAttempts,
         hideCorrections: meta.maxAttempts !== null && meta.hideCorrections,
+        format: meta.format,
         updatedAt: new Date(),
       })
       .where(eq(quiz.id, id));

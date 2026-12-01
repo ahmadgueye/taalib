@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   BookOpen,
   Calendar,
+  ClipboardCheck,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
@@ -67,6 +68,11 @@ const navGroups: NavGroup[] = [
     adminOnly: true,
     items: [
       { href: "/dashboard/classes", label: "Classes", icon: GraduationCap },
+      {
+        href: "/dashboard/corrections",
+        label: "Corrections",
+        icon: ClipboardCheck,
+      },
       { href: "/dashboard/utilisateurs", label: "Utilisateurs", icon: Users },
     ],
   },
@@ -75,9 +81,12 @@ const navGroups: NavGroup[] = [
 function NavLink({
   item: { href, label, icon: Icon },
   active,
+  count = 0,
 }: {
   item: NavItem;
   active: boolean;
+  // Pastille : éléments en attente (copies à corriger).
+  count?: number;
 }) {
   return (
     <Link
@@ -90,11 +99,21 @@ function NavLink({
     >
       <Icon className="size-4" />
       {label}
+      {count > 0 && (
+        <span
+          className="ml-auto min-w-5 rounded-full bg-chart-1 px-1.5 text-center text-xs font-semibold text-white tabular-nums"
+          aria-label={`${count} en attente`}
+        >
+          {count}
+        </span>
+      )}
     </Link>
   );
 }
 
-function SidebarContent({ isAdmin }: { isAdmin: boolean }) {
+type SidebarProps = { isAdmin: boolean; pendingCopies?: number };
+
+function SidebarContent({ isAdmin, pendingCopies = 0 }: SidebarProps) {
   const pathname = usePathname();
 
   return (
@@ -128,6 +147,9 @@ function SidebarContent({ isAdmin }: { isAdmin: boolean }) {
                   <NavLink
                     key={item.href}
                     item={item}
+                    count={
+                      item.href === "/dashboard/corrections" ? pendingCopies : 0
+                    }
                     active={[item.href, ...(item.alsoActiveFor ?? [])].some(
                       (href) => isNavActive(pathname, href)
                     )}
@@ -145,7 +167,7 @@ function SidebarContent({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-export function DashboardSidebar({ isAdmin }: { isAdmin: boolean }) {
+export function DashboardSidebar({ isAdmin, pendingCopies }: SidebarProps) {
   const pathname = usePathname();
   // Le menu mobile est ouvert pour une page donnée : il se referme dès que
   // l'on navigue, sans effet à synchroniser.
@@ -154,7 +176,7 @@ export function DashboardSidebar({ isAdmin }: { isAdmin: boolean }) {
   return (
     <>
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col justify-between overflow-y-auto border-r p-4 md:flex">
-        <SidebarContent isAdmin={isAdmin} />
+        <SidebarContent isAdmin={isAdmin} pendingCopies={pendingCopies} />
       </aside>
 
       {/* Sur mobile, la navigation se replie dans un menu latéral. */}
@@ -182,7 +204,7 @@ export function DashboardSidebar({ isAdmin }: { isAdmin: boolean }) {
             className="w-64 justify-between overflow-y-auto p-4"
           >
             <SheetTitle className="sr-only">Menu du dashboard</SheetTitle>
-            <SidebarContent isAdmin={isAdmin} />
+            <SidebarContent isAdmin={isAdmin} pendingCopies={pendingCopies} />
           </SheetContent>
         </Sheet>
       </header>
